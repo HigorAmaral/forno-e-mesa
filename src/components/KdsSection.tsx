@@ -79,7 +79,26 @@ export function KdsSection({ orders, onRefresh, onError }: KdsSectionProps) {
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [fullscreenMode, setFullscreenMode] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [, setNowTick] = useState(0);
   const prevTicketCountRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setNowTick((t) => t + 1), 15_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const stationCounts = useMemo(() => {
+    const counts: Record<string, number> = { ALL: 0 };
+    for (const order of orders) {
+      if (["PAGO", "CANCELADO"].includes(order.status)) continue;
+      for (const item of order.items) {
+        if (item.itemStatus === "ENTREGUE") continue;
+        counts.ALL = (counts.ALL ?? 0) + 1;
+        counts[item.prepStation] = (counts[item.prepStation] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [orders]);
 
   const activeTickets = useMemo(() => {
     return orders
@@ -227,20 +246,34 @@ export function KdsSection({ orders, onRefresh, onError }: KdsSectionProps) {
           </button>
 
           <div className="flex flex-wrap gap-1.5">
-            {STATIONS.map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => setStation(st.id)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                  station === st.id
-                    ? "bg-[var(--accent-primary)] text-white"
-                    : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
+            {STATIONS.map((st) => {
+              const count = stationCounts[st.id] ?? 0;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setStation(st.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    station === st.id
+                      ? "bg-[var(--accent-primary)] text-white"
+                      : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span>{st.label}</span>
+                  {count > 0 && (
+                    <span
+                      className={`font-mono-num rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        station === st.id
+                          ? "bg-white/20 text-white"
+                          : "bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

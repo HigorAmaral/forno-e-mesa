@@ -116,10 +116,64 @@ export async function GET() {
       take: 15,
     });
 
+    const phoneDigits = normalizePhoneDigits(customer.phone);
+    const [allReservations, allCakes] = await Promise.all([
+      prisma.tableReservation.findMany({
+        include: { table: true },
+        orderBy: { createdAt: "desc" },
+        take: 40,
+      }),
+      prisma.cakeCustomOrder.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 40,
+      }),
+    ]);
+
+    const matchesPhone = (raw: string) => {
+      const d = normalizePhoneDigits(raw);
+      return (
+        phoneDigits.length >= 8 &&
+        d.length >= 8 &&
+        (d === phoneDigits || d.endsWith(phoneDigits) || phoneDigits.endsWith(d))
+      );
+    };
+
+    const reservations = allReservations
+      .filter((r) => matchesPhone(r.customerPhone))
+      .slice(0, 10)
+      .map((r) => ({
+        id: r.id,
+        code: `RES-${String(r.id).padStart(4, "0")}`,
+        partySize: r.partySize,
+        reservedFor: r.reservedFor,
+        status: r.status,
+        notes: r.notes,
+        tableName: r.table?.name ?? "A confirmar",
+      }));
+
+    const cakeOrders = allCakes
+      .filter((c) => matchesPhone(c.customerPhone))
+      .slice(0, 10)
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        weightKg: c.weightKg,
+        flavor: c.flavor,
+        filling: c.filling,
+        deliveryDate: c.deliveryDate,
+        deliverySlot: c.deliverySlot,
+        totalPrice: c.totalPrice,
+        depositPaid: c.depositPaid,
+        status: c.status,
+      }));
+
     return NextResponse.json({
       authenticated: true,
       customer: serializeCustomer(customer),
       orders,
+      reservations,
+      cakeOrders,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro ao carregar conta.";

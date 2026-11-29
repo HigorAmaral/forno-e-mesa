@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   Award,
   Bike,
+  CakeSlice,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -559,6 +561,22 @@ export function DeliveryStorefrontClient({
             >
               <Home className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               Início
+            </Link>
+            <Link
+              href="/reservas"
+              className="btn-secondary hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold xl:inline-flex"
+              title="Reservar Mesa"
+            >
+              <CalendarDays className="h-3.5 w-3.5 text-[var(--brand-gold)]" />
+              Reservas
+            </Link>
+            <Link
+              href="/encomendas"
+              className="btn-secondary hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold xl:inline-flex"
+              title="Encomendar Bolos"
+            >
+              <CakeSlice className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              Bolos
             </Link>
 
             <button

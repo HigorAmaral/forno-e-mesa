@@ -71,15 +71,83 @@ export default async function HomePage({
     let storeName = "Forno & Mesa";
     let slogan = "Padaria Artesanal, Cafeteria & Bistrô";
     let openingHours = "Ter–Dom · 07:00 às 22:00";
+    let address = "Rua das Flores, 240 — Centro";
+    let phone = "(11) 99999-0000";
     let isDeliveryOpen = true;
+    let featuredProducts: Array<{
+      id: number;
+      name: string;
+      description: string;
+      price: number;
+      unit: string;
+      imageUrl: string | null;
+      sector: string;
+    }> = [];
+    let activeCoupons: Array<{ code: string; label: string }> = [];
+    let recentReviews: Array<{
+      id: number;
+      rating: number;
+      comment: string;
+      customerName: string;
+    }> = [];
+    let averageRating = 4.9;
+    let reviewsCount = 0;
+
     try {
       await ensureSeeded();
-      const s = await prisma.storeSettings.findUnique({ where: { id: 1 } });
+      const [s, prods, coups, revs] = await Promise.all([
+        prisma.storeSettings.findUnique({ where: { id: 1 } }),
+        prisma.product.findMany({
+          where: { isAvailable: true },
+          include: { category: true },
+          orderBy: [{ isFeatured: "desc" }, { id: "asc" }],
+          take: 4,
+        }),
+        prisma.promoCoupon.findMany({
+          where: { isActive: true },
+          orderBy: { id: "asc" },
+          take: 4,
+        }),
+        prisma.orderReview.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 6,
+        }),
+      ]);
+
       if (s) {
         storeName = s.storeName;
         slogan = s.slogan;
         openingHours = s.openingHours;
+        address = s.address;
+        phone = s.phone;
         isDeliveryOpen = s.isDeliveryOpen;
+      }
+
+      featuredProducts = prods.map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        price: p.price,
+        unit: p.unit,
+        imageUrl: p.imageUrl,
+        sector: p.category.sector,
+      }));
+
+      activeCoupons = coups.map((c) => ({ code: c.code, label: c.label }));
+
+      if (revs.length > 0) {
+        reviewsCount = revs.length;
+        averageRating =
+          revs.reduce((acc, r) => acc + r.rating, 0) / revs.length;
+        recentReviews = revs
+          .filter((r) => Boolean(r.comment && r.comment.trim()))
+          .slice(0, 3)
+          .map((r) => ({
+            id: r.id,
+            rating: r.rating,
+            comment: r.comment ?? "",
+            customerName: r.customerName ?? "Cliente Forno & Mesa",
+          }));
       }
     } catch {
       // Fallback to defaults if DB offline
@@ -95,7 +163,14 @@ export default async function HomePage({
         storeName={storeName}
         slogan={slogan}
         openingHours={openingHours}
+        address={address}
+        phone={phone}
         isDeliveryOpen={isDeliveryOpen}
+        featuredProducts={featuredProducts}
+        activeCoupons={activeCoupons}
+        recentReviews={recentReviews}
+        averageRating={averageRating}
+        reviewsCount={reviewsCount}
         authNotice={authNotice}
       />
     );

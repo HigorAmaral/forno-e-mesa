@@ -5,27 +5,59 @@ import Link from "next/link";
 import {
   ArrowRight,
   Award,
+  CakeSlice,
+  CalendarDays,
+  Check,
   Clock,
+  Copy,
   Delete,
   KeyRound,
-  Lock,
   Mail,
+  MapPin,
+  Phone,
   QrCode,
   RotateCcw,
   Search,
   ShieldCheck,
   Sparkles,
+  Star,
+  Tag,
   Truck,
   UtensilsCrossed,
 } from "lucide-react";
-import { CoffeeSteamEmblem } from "./CafeAtmosphere";
-import { ThemeToggleButton } from "./ThemeToggleButton";
+import { buildWhatsAppLink, formatBRL } from "@/lib/domain";
+import { CustomerNavShell } from "./CustomerNavShell";
+import { ProductPhoto } from "./ProductPhoto";
+
+interface FeaturedProductItem {
+  id: number;
+  name: string;
+  description: string;
+  price: number;
+  unit: string;
+  imageUrl: string | null;
+  sector: string;
+}
+
+interface ReviewItem {
+  id: number;
+  rating: number;
+  comment: string;
+  customerName: string;
+}
 
 interface OperatorLockScreenProps {
   storeName?: string;
   slogan?: string;
   openingHours?: string;
+  address?: string;
+  phone?: string;
   isDeliveryOpen?: boolean;
+  featuredProducts?: FeaturedProductItem[];
+  activeCoupons?: Array<{ code: string; label: string }>;
+  recentReviews?: ReviewItem[];
+  averageRating?: number;
+  reviewsCount?: number;
   defaultShowStaffPanel?: boolean;
   nextPath?: string;
   authNotice?: string | null;
@@ -42,11 +74,19 @@ export function OperatorLockScreen({
   storeName = "Forno & Mesa",
   slogan = "Padaria Artesanal, Cafeteria & Bistrô",
   openingHours = "Ter–Dom · 07:00 às 22:00",
+  address = "Rua das Flores, 240 — Centro",
+  phone = "(11) 99999-0000",
   isDeliveryOpen = true,
+  featuredProducts = [],
+  activeCoupons = [],
+  recentReviews = [],
+  averageRating = 4.9,
+  reviewsCount = 0,
   defaultShowStaffPanel = false,
   nextPath,
   authNotice = null,
 }: OperatorLockScreenProps) {
+  const [copiedCoupon, setCopiedCoupon] = useState<string | null>(null);
   const [authMode, setAuthMode] = useState<"PIN" | "CREDENTIALS">("PIN");
   const [pin, setPin] = useState("");
   const [email, setEmail] = useState("");
@@ -118,67 +158,13 @@ export function OperatorLockScreen({
   const canTrack = trackCode.trim().length >= 3 && trackToken.trim().length >= 4;
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Clean Sticky Top Header */}
-      <header className="cafe-topbar sticky top-0 z-30">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <CoffeeSteamEmblem size="sm" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display truncate text-base font-bold leading-tight text-[var(--text-primary)] sm:text-lg">
-                  {storeName}
-                </span>
-                <span
-                  className={`chip ${
-                    isDeliveryOpen
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isDeliveryOpen ? "bg-emerald-500" : "bg-amber-500"
-                    }`}
-                  />
-                  {isDeliveryOpen ? "Aberto agora" : "Delivery pausado"}
-                </span>
-              </div>
-              <p className="hidden truncate text-[11px] text-[var(--text-secondary)] sm:block">
-                {openingHours}
-              </p>
-            </div>
-          </div>
-
-          <nav aria-label="Acesso rápido" className="flex items-center gap-1.5 sm:gap-2">
-            <Link
-              href="/delivery"
-              className="btn-secondary hidden items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold sm:inline-flex"
-            >
-              <Truck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              Delivery
-            </Link>
-            <Link
-              href="/conta"
-              className="btn-secondary hidden items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold sm:inline-flex"
-            >
-              <Award className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              Clube
-            </Link>
-            <button
-              type="button"
-              onClick={focusStaffAccess}
-              className="btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold lg:hidden"
-            >
-              <Lock className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              Equipe
-            </button>
-            <ThemeToggleButton variant="surface" className="rounded-xl" />
-          </nav>
-        </div>
-      </header>
-
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-6 sm:px-6 lg:py-10">
+    <CustomerNavShell
+      storeName={storeName}
+      openingHours={openingHours}
+      isDeliveryOpen={isDeliveryOpen}
+      onStaffClick={focusStaffAccess}
+    >
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-6 sm:px-6 lg:py-9">
         {authNotice && (
           <div
             role="alert"
@@ -190,7 +176,7 @@ export function OperatorLockScreen({
         )}
 
         <div className="grid items-start gap-6 lg:grid-cols-12">
-          {/* Left Column: Customer Experience */}
+          {/* Left Column: Complete Customer Experience */}
           <section
             aria-label="Portal do Cliente"
             className={`space-y-4 lg:col-span-7 ${
@@ -198,15 +184,15 @@ export function OperatorLockScreen({
             }`}
           >
             {/* Hero Welcome Surface */}
-            <div className="cafe-hero-surface animate-cafe-rise rounded-3xl p-6 text-[#F5F3EF] sm:p-8">
+            <div className="fm-hero-oven animate-cafe-rise rounded-3xl p-6 text-[#F7F1E8] sm:p-8">
               <div className="relative z-10 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold text-[#FDE6D8]">
-                    <Sparkles className="h-3.5 w-3.5 text-[#E8643C]" />
-                    Fornadas quentinhas &amp; Cardápio Digital
+                    <Sparkles className="h-3.5 w-3.5 text-[#E0A94E]" />
+                    Fornadas quentinhas &amp; Atelier Gastronômico
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-xs text-stone-300">
-                    <Clock className="h-3.5 w-3.5 text-[#E8643C]" />
+                    <Clock className="h-3.5 w-3.5 text-[#E2633B]" />
                     {openingHours}
                   </span>
                 </div>
@@ -218,7 +204,7 @@ export function OperatorLockScreen({
                   <p className="mt-1.5 max-w-xl text-sm text-stone-300">{slogan}</p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <Link
                     href="/delivery"
                     className="btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white"
@@ -228,22 +214,22 @@ export function OperatorLockScreen({
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                   <Link
-                    href="/conta"
+                    href="/reservas"
                     className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/15"
                   >
-                    <Award className="h-4 w-4 text-emerald-400" />
-                    Minha Conta &amp; Pontos
+                    <CalendarDays className="h-4 w-4 text-[#E0A94E]" />
+                    Reservar Mesa
                   </Link>
                 </div>
               </div>
             </div>
 
-            {/* Quick Action Cards */}
+            {/* 4 Complete Customer Service Cards */}
             <div className="grid gap-3 sm:grid-cols-2">
               <Link
                 href="/delivery"
                 style={{ "--stagger": 1 } as CSSProperties}
-                className="card-bistro cafe-card-hover cafe-stagger group flex items-center justify-between p-4"
+                className="fm-service-card cafe-stagger group flex items-center justify-between p-4"
               >
                 <div className="flex items-center gap-3.5">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white shadow-sm transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3">
@@ -254,7 +240,49 @@ export function OperatorLockScreen({
                       Cardápio Delivery &amp; Retirada
                     </p>
                     <p className="text-xs text-[var(--text-secondary)]">
-                      Pães, confeitaria, cafés e cupons
+                      Pães, cafés especiais, bistrô e cupons
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-200 group-hover:translate-x-1 group-hover:text-[var(--accent-primary)]" />
+              </Link>
+
+              <Link
+                href="/reservas"
+                style={{ "--stagger": 2 } as CSSProperties}
+                className="fm-service-card cafe-stagger group flex items-center justify-between p-4"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-gold)] text-white shadow-sm transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3">
+                    <CalendarDays className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-[var(--text-primary)]">
+                      Reservar Mesa Online
+                    </p>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      Salão, varanda ou balcão com confirmação
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-200 group-hover:translate-x-1 group-hover:text-[var(--brand-gold)]" />
+              </Link>
+
+              <Link
+                href="/encomendas"
+                style={{ "--stagger": 3 } as CSSProperties}
+                className="fm-service-card cafe-stagger group flex items-center justify-between p-4"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#7C3A21] text-white shadow-sm transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3">
+                    <CakeSlice className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-[var(--text-primary)]">
+                      Encomendar Bolos &amp; Tortas
+                    </p>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      Monte peso, massa e recheio com orçamento
                     </p>
                   </div>
                 </div>
@@ -263,11 +291,11 @@ export function OperatorLockScreen({
 
               <Link
                 href="/conta"
-                style={{ "--stagger": 2 } as CSSProperties}
-                className="card-bistro cafe-card-hover cafe-stagger group flex items-center justify-between p-4"
+                style={{ "--stagger": 4 } as CSSProperties}
+                className="fm-service-card cafe-stagger group flex items-center justify-between p-4"
               >
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-success)] text-white shadow-sm transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3">
                     <Award className="h-5 w-5" />
                   </div>
                   <div>
@@ -275,11 +303,11 @@ export function OperatorLockScreen({
                       Clube Fidelidade &amp; Conta
                     </p>
                     <p className="text-xs text-[var(--text-secondary)]">
-                      Saldo de pontos, endereço e pedidos
+                      Pontos, pedidos, reservas e encomendas
                     </p>
                   </div>
                 </div>
-                <ArrowRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-200 group-hover:translate-x-1 group-hover:text-emerald-600" />
+                <ArrowRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-200 group-hover:translate-x-1 group-hover:text-[var(--accent-success)]" />
               </Link>
             </div>
 
@@ -352,11 +380,11 @@ export function OperatorLockScreen({
                   <ShieldCheck className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-[var(--text-primary)]">
+                  <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
                     Acesso da Equipe
                   </h2>
                   <p className="text-[11px] text-[var(--text-secondary)]">
-                    PDV Balcão · Mesas · KDS · Gestão ERP
+                    PDV · Mesas · KDS · Financeiro · Admin
                   </p>
                 </div>
               </div>
@@ -410,7 +438,7 @@ export function OperatorLockScreen({
                     disabled={busy || !pin.trim()}
                     className="btn-primary shrink-0 rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50"
                   >
-                    {busy ? "Entrando..." : "Desbloquear"}
+                    {busy ? "Entrando..." : "Entrar"}
                   </button>
                 </div>
 
@@ -453,7 +481,7 @@ export function OperatorLockScreen({
                 </div>
 
                 {/* 1-Click Quick Role Chips */}
-                <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3">
+                <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-3">
                   <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                     Preenchimento rápido por perfil
                   </p>
@@ -467,7 +495,7 @@ export function OperatorLockScreen({
                           setError(null);
                           pinInputRef.current?.focus();
                         }}
-                        className="flex items-center justify-between rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-left text-xs transition hover:border-[var(--accent-primary)]"
+                        className="flex items-center justify-between rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2.5 py-2 text-left text-xs transition hover:border-[var(--accent-primary)]"
                       >
                         <span className={`font-semibold ${item.tone}`}>
                           {item.label}
@@ -505,7 +533,7 @@ export function OperatorLockScreen({
                   />
                 </label>
 
-                <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+                <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
                   Acesso demo:{" "}
                   <code className="font-mono-num font-semibold text-[var(--text-primary)]">
                     admin@fornoemesa.com
@@ -536,7 +564,173 @@ export function OperatorLockScreen({
             )}
           </section>
         </div>
+
+        {/* Live Coupons + Store Contact Strip */}
+        {(activeCoupons.length > 0 || address) && (
+          <section className="mt-6 card-bistro flex flex-wrap items-center justify-between gap-4 p-4 sm:px-5">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <MapPin className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                {address}
+              </span>
+              <span className="hidden text-[var(--border-strong)] sm:inline">·</span>
+              <a
+                href={buildWhatsAppLink(phone, `Olá ${storeName}! Gostaria de tirar uma dúvida.`) ?? undefined}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-primary)] hover:underline"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                {phone}
+              </a>
+              {reviewsCount > 0 && (
+                <>
+                  <span className="hidden text-[var(--border-strong)] sm:inline">·</span>
+                  <span className="inline-flex items-center gap-1 font-bold text-[var(--text-primary)]">
+                    <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
+                    {averageRating.toFixed(1)}
+                    <span className="font-normal text-[var(--text-secondary)]">
+                      ({reviewsCount} avaliações)
+                    </span>
+                  </span>
+                </>
+              )}
+            </div>
+
+            {activeCoupons.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  <Tag className="h-3 w-3 text-[var(--brand-gold)]" />
+                  Cupons:
+                </span>
+                {activeCoupons.map((c) => {
+                  const isCopied = copiedCoupon === c.code;
+                  return (
+                    <button
+                      key={c.code}
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(c.code);
+                        setCopiedCoupon(c.code);
+                        setTimeout(() => setCopiedCoupon(null), 2000);
+                      }}
+                      className="fm-coupon-ticket"
+                      title={`Copiar cupom ${c.code}`}
+                    >
+                      <span className="font-mono-num text-[var(--accent-primary)]">
+                        {c.code}
+                      </span>
+                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        {c.label}
+                      </span>
+                      {isCopied ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3 text-[var(--text-muted)]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Featured Artisanal Vitrine */}
+        {featuredProducts.length > 0 && (
+          <section className="mt-8 space-y-4" aria-label="Destaques da Vitrine">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--brand-gold)]">
+                  Saindo do Forno
+                </p>
+                <h2 className="font-display text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
+                  Destaques da Nossa Vitrine
+                </h2>
+              </div>
+              <Link
+                href="/delivery"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-primary)] hover:underline"
+              >
+                Ver cardápio completo
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+              {featuredProducts.map((prod, idx) => (
+                <Link
+                  key={prod.id}
+                  href="/delivery"
+                  style={{ "--stagger": idx + 1 } as CSSProperties}
+                  className="fm-service-card cafe-stagger group flex flex-col overflow-hidden"
+                >
+                  <div className="relative h-36 w-full overflow-hidden bg-[var(--bg-elevated)]">
+                    <ProductPhoto
+                      name={prod.name}
+                      sector={prod.sector}
+                      imageUrl={prod.imageUrl}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <span className="chip absolute top-2.5 left-2.5 bg-[#1A130F]/80 text-[10px] text-[#F7F1E8] backdrop-blur-xs">
+                      {prod.sector}
+                    </span>
+                  </div>
+                  <div className="flex flex-1 flex-col justify-between p-3.5">
+                    <div>
+                      <p className="line-clamp-1 text-sm font-bold text-[var(--text-primary)]">
+                        {prod.name}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--text-secondary)]">
+                        {prod.description}
+                      </p>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between border-t border-[var(--table-row-border)] pt-2.5">
+                      <span className="font-mono-num text-sm font-bold text-[var(--accent-primary)]">
+                        {formatBRL(prod.price)}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[var(--text-secondary)] group-hover:text-[var(--accent-primary)]">
+                        Pedir →
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Verified Customer Reviews */}
+        {recentReviews.length > 0 && (
+          <section className="mt-8 space-y-4" aria-label="Avaliações de Clientes">
+            <div className="fm-brand-divider text-[11px] font-bold uppercase tracking-widest">
+              <span>Quem provou, recomenda</span>
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              {recentReviews.map((rev) => (
+                <article key={rev.id} className="fm-review-card flex flex-col justify-between gap-2.5">
+                  <div className="flex items-center gap-0.5 text-amber-500">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`h-3.5 w-3.5 ${
+                          i < rev.rating ? "fill-amber-500 text-amber-500" : "text-stone-300 dark:text-stone-700"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-xs leading-relaxed text-[var(--text-primary)]">
+                    &ldquo;{rev.comment}&rdquo;
+                  </p>
+                  <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                    — {rev.customerName}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
       </main>
-    </div>
+    </CustomerNavShell>
   );
 }

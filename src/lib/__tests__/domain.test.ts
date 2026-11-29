@@ -582,3 +582,17 @@ test("resolveRoutePolicy libera GET /api/menu e isSafeProductImageUrl valida ima
   assert.equal(isSafeProductImageUrl("data:image/svg+xml;base64,PHN2Zz4="), false);
 });
 
+test("resolveRoutePolicy libera /reservas, /encomendas e POST publicos mantendo outros metodos protegidos", () => {
+  assert.deepEqual(resolveRoutePolicy("/reservas", "GET"), { access: "public" });
+  assert.deepEqual(resolveRoutePolicy("/encomendas", "GET"), { access: "public" });
+  assert.deepEqual(resolveRoutePolicy("/api/reservations/public", "POST"), {
+    access: "public",
+  });
+  assert.deepEqual(resolveRoutePolicy("/api/cakes/public", "POST"), {
+    access: "public",
+  });
+  assert.equal(resolveRoutePolicy("/api/reservations/public", "GET").access, "operator");
+  assert.equal(resolveRoutePolicy("/api/cakes/public", "DELETE").access, "operator");
+});
+
+

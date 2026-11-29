@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CakeSlice, Croissant, Flame, Plus } from "lucide-react";
-import { calculateCakeBalanceDue, formatBRL } from "@/lib/domain";
+import { CakeSlice, Croissant, Flame, Phone, Plus } from "lucide-react";
+import { buildWhatsAppLink, calculateCakeBalanceDue, formatBRL } from "@/lib/domain";
 import type { BakeryBatchDto, CakeOrderDto, ProductDto } from "@/types/erp";
 
 interface BakeryCakeSectionProps {
@@ -377,22 +377,37 @@ export function BakeryCakeSection({
             {cakeOrders.map((cake) => {
               const balanceDue = calculateCakeBalanceDue(cake.totalPrice, cake.depositPaid);
               const next = NEXT_CAKE_STATUS[cake.status];
+              const isQuote = cake.status === "ORCAMENTO";
+              const waHref = buildWhatsAppLink(
+                cake.customerPhone,
+                `Olá ${cake.customerName}! Sobre sua encomenda ${cake.code} (${cake.title}, ${cake.weightKg}kg) para ${cake.deliveryDate} às ${cake.deliverySlot}: status atual ${cake.status}. Total: ${formatBRL(cake.totalPrice)} (saldo: ${formatBRL(balanceDue)}).`,
+              );
               return (
                 <div
                   key={cake.id}
-                  className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3.5"
+                  className={`rounded-xl border p-3.5 transition ${
+                    isQuote
+                      ? "border-[var(--brand-gold)]/60 bg-[var(--brand-gold-soft)]/50"
+                      : "border-[var(--border-warm)] bg-[var(--bg-canvas)]"
+                  }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono-num text-xs font-bold text-[var(--accent-primary)]">
                           {cake.code}
                         </span>
                         <h3 className="text-sm font-bold text-[var(--text-primary)]">
                           {cake.title} ({cake.weightKg}kg)
                         </h3>
-                        <span className="rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-primary)]">
-                          {cake.status}
+                        <span
+                          className={`chip ${
+                            isQuote
+                              ? "fm-badge-gold"
+                              : "bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {isQuote ? "ORÇAMENTO ONLINE" : cake.status}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
@@ -414,15 +429,28 @@ export function BakeryCakeSection({
                           {formatBRL(balanceDue)}
                         </span>
                       </p>
-                      {next && (
-                        <button
-                          type="button"
-                          onClick={() => advanceCake(cake.id, next.next)}
-                          className="btn-secondary mt-2 rounded-lg px-3 py-1 text-[11px] font-semibold"
-                        >
-                          {next.label}
-                        </button>
-                      )}
+                      <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+                        {waHref && (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                          >
+                            <Phone className="h-3 w-3" />
+                            WhatsApp
+                          </a>
+                        )}
+                        {next && (
+                          <button
+                            type="button"
+                            onClick={() => advanceCake(cake.id, next.next)}
+                            className="btn-secondary rounded-lg px-3 py-1 text-[11px] font-semibold"
+                          >
+                            {next.label}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>

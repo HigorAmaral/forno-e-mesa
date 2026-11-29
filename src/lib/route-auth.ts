@@ -35,6 +35,8 @@ export function resolveRoutePolicy(
     pathname === "/login" ||
     pathname === "/delivery" ||
     pathname === "/conta" ||
+    pathname === "/reservas" ||
+    pathname === "/encomendas" ||
     pathname === "/manifest.webmanifest" ||
     /^\/mesa\/[^/]+$/.test(pathname) ||
     /^\/delivery\/acompanhar\/[^/]+$/.test(pathname)
@@ -95,6 +97,13 @@ export function resolveRoutePolicy(
     }
 
     if (pathname === "/api/orders" && method === "POST") {
+      return { access: "public" };
+    }
+
+    if (
+      (pathname === "/api/reservations/public" || pathname === "/api/cakes/public") &&
+      method === "POST"
+    ) {
       return { access: "public" };
     }
 

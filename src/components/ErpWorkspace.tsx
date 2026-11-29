@@ -10,6 +10,7 @@ import {
   BellRing,
   Boxes,
   CakeSlice,
+  CalendarDays,
   CheckSquare,
   ChefHat,
   ClipboardList,
@@ -143,9 +144,25 @@ export function ErpWorkspace({
     "NORMAL",
   );
   const [noteBusy, setNoteBusy] = useState(false);
+  const [deliveryToggleBusy, setDeliveryToggleBusy] = useState(false);
+  const [shiftTime, setShiftTime] = useState<string>("");
 
   const prevAlertCountRef = useRef<number | null>(null);
   const refreshingRef = useRef(false);
+
+  useEffect(() => {
+    const updateClock = () => {
+      setShiftTime(
+        new Date().toLocaleTimeString("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      );
+    };
+    updateClock();
+    const id = setInterval(updateClock, 15_000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
@@ -266,6 +283,45 @@ export function ErpWorkspace({
       });
     }
 
+    const pendingCakeQuotes = data.cakeOrders.filter(
+      (c) => c.status === "ORCAMENTO",
+    );
+    if (pendingCakeQuotes.length > 0) {
+      items.push({
+        id: "cakes-quote",
+        title: `${pendingCakeQuotes.length} orçamento(s) de bolo online`,
+        detail: "Novas encomendas aguardando confirmação da confeitaria.",
+        severity: "info",
+        tab: "bakery",
+      });
+    }
+
+    const activeReservations = data.reservations.filter(
+      (r) => r.status === "CONFIRMADA",
+    );
+    if (activeReservations.length > 0) {
+      items.push({
+        id: "resv-active",
+        title: `${activeReservations.length} reserva(s) de mesa confirmada(s)`,
+        detail: "Confira a alocação de mesas no salão.",
+        severity: "info",
+        tab: "tables",
+      });
+    }
+
+    const overdueFinance = data.financialEntries.filter(
+      (e) => e.type === "DESPESA" && e.status === "ATRASADO",
+    );
+    if (overdueFinance.length > 0) {
+      items.push({
+        id: "fin-overdue",
+        title: `${overdueFinance.length} conta(s) a pagar em atraso`,
+        detail: "Regularize no módulo Financeiro & DRE.",
+        severity: "warn",
+        tab: "finance",
+      });
+    }
+
     if (data.metrics.lowStockAlerts > 0) {
       items.push({
         id: "stock-low",
@@ -277,7 +333,14 @@ export function ErpWorkspace({
     }
 
     return items;
-  }, [waiterCallTables, data.orders, data.metrics.lowStockAlerts]);
+  }, [
+    waiterCallTables,
+    data.orders,
+    data.cakeOrders,
+    data.reservations,
+    data.financialEntries,
+    data.metrics.lowStockAlerts,
+  ]);
 
   useEffect(() => {
     const urgentCount =
@@ -365,19 +428,13 @@ export function ErpWorkspace({
       }>;
     }> = [
       {
-        title: "Operação",
+        title: "Atendimento",
         items: [
           { id: "overview", label: "Painel Geral", icon: LayoutDashboard },
-          { id: "pdv", label: "PDV & Caixa", icon: ShoppingCart },
-          {
-            id: "delivery",
-            label: "Delivery",
-            icon: Truck,
-            badge: data.metrics.activeDeliveries || undefined,
-          },
+          { id: "pdv", label: "PDV & Balcão", icon: ShoppingCart },
           {
             id: "tables",
-            label: "Mesas & QR",
+            label: "Mesas & Reservas",
             icon: UtensilsCrossed,
             badge:
               data.metrics.waiterCallsCount ||
@@ -385,22 +442,33 @@ export function ErpWorkspace({
               undefined,
           },
           {
-            id: "kds",
-            label: "KDS Cozinha",
-            icon: ChefHat,
-            badge: data.metrics.kdsPendingCount || undefined,
+            id: "delivery",
+            label: "Delivery & Retirada",
+            icon: Truck,
+            badge: data.metrics.activeDeliveries || undefined,
           },
         ],
       },
       {
-        title: "Gestão & Produção",
+        title: "Produção",
         items: [
           {
+            id: "kds",
+            label: "KDS Cozinha / Forno",
+            icon: ChefHat,
+            badge: data.metrics.kdsPendingCount || undefined,
+          },
+          {
             id: "bakery",
-            label: "Padaria & Bolos",
+            label: "Padaria & Encomendas",
             icon: CakeSlice,
             badge: data.metrics.activeCakeOrders || undefined,
           },
+        ],
+      },
+      {
+        title: "Gestão & Admin",
+        items: [
           { id: "orders", label: "Pedidos & CSV", icon: ClipboardList },
           {
             id: "finance",
@@ -413,7 +481,7 @@ export function ErpWorkspace({
           },
           {
             id: "customers",
-            label: "Clube / Clientes",
+            label: "Clube & Clientes",
             icon: Award,
             badge: data.customers.length || undefined,
           },
@@ -605,6 +673,9 @@ export function ErpWorkspace({
 
       {/* Bottom Status & Storefront Links */}
       <div className="space-y-2 border-t border-white/10 pt-4">
+        <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-stone-500">
+          Portais do Cliente
+        </p>
         <div className="grid grid-cols-2 gap-1.5">
           <a
             href="/delivery"
@@ -613,8 +684,32 @@ export function ErpWorkspace({
             className="flex items-center justify-between rounded-xl border border-white/12 bg-white/5 px-2.5 py-2 text-[11px] font-semibold text-stone-100 transition hover:bg-white/12"
           >
             <span className="flex items-center gap-1.5">
-              <Truck className="h-3.5 w-3.5 text-[#E8643C]" />
+              <Truck className="h-3.5 w-3.5 text-[#E2633B]" />
               Delivery
+            </span>
+            <ExternalLink className="h-3 w-3 text-stone-400" />
+          </a>
+          <a
+            href="/reservas"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between rounded-xl border border-white/12 bg-white/5 px-2.5 py-2 text-[11px] font-semibold text-stone-100 transition hover:bg-white/12"
+          >
+            <span className="flex items-center gap-1.5">
+              <CalendarDays className="h-3.5 w-3.5 text-[#E0A94E]" />
+              Reservas
+            </span>
+            <ExternalLink className="h-3 w-3 text-stone-400" />
+          </a>
+          <a
+            href="/encomendas"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between rounded-xl border border-white/12 bg-white/5 px-2.5 py-2 text-[11px] font-semibold text-stone-100 transition hover:bg-white/12"
+          >
+            <span className="flex items-center gap-1.5">
+              <CakeSlice className="h-3.5 w-3.5 text-[#FDE6D8]" />
+              Bolos
             </span>
             <ExternalLink className="h-3 w-3 text-stone-400" />
           </a>
@@ -704,15 +799,69 @@ export function ErpWorkspace({
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <h2 className="text-base font-bold leading-tight text-[var(--text-primary)] sm:text-lg">
-                {currentTabLabel}
-              </h2>
-              <p className="hidden text-xs text-[var(--text-secondary)] sm:block">
-                {data.storeSettings?.isDeliveryOpen
-                  ? "Loja & Delivery Abertos"
-                  : "Delivery Pausado"}{" "}
-                · {operatorSession.name}
-              </p>
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-base font-bold leading-tight text-[var(--text-primary)] sm:text-lg">
+                  {currentTabLabel}
+                </h2>
+                {shiftTime && (
+                  <span className="font-mono-num hidden items-center gap-1.5 rounded-full border border-[var(--border-warm)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] md:inline-flex">
+                    <span className="fm-live-dot" aria-hidden="true" />
+                    {shiftTime}
+                  </span>
+                )}
+              </div>
+              <div className="hidden items-center gap-2 text-xs text-[var(--text-secondary)] sm:flex">
+                <span>{operatorSession.name}</span>
+                <span>·</span>
+                {operatorSession.role === "ADMIN" ||
+                operatorSession.role === "GERENTE" ? (
+                  <button
+                    type="button"
+                    disabled={deliveryToggleBusy}
+                    onClick={async () => {
+                      if (deliveryToggleBusy) return;
+                      setDeliveryToggleBusy(true);
+                      try {
+                        const nextOpen = !(data.storeSettings?.isDeliveryOpen ?? true);
+                        const res = await fetch("/api/settings", {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ isDeliveryOpen: nextOpen }),
+                        });
+                        if (res.ok) {
+                          showToast(
+                            "ok",
+                            nextOpen
+                              ? "Delivery reaberto para pedidos online!"
+                              : "Delivery pausado temporariamente.",
+                          );
+                          await refreshWorkspace();
+                        } else {
+                          showToast("err", "Não foi possível alterar status do delivery.");
+                        }
+                      } finally {
+                        setDeliveryToggleBusy(false);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold transition ${
+                      data.storeSettings?.isDeliveryOpen
+                        ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                        : "bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300"
+                    }`}
+                    title="Clique para abrir ou pausar o delivery"
+                  >
+                    {data.storeSettings?.isDeliveryOpen
+                      ? "Delivery Aberto"
+                      : "Delivery Pausado"}
+                  </button>
+                ) : (
+                  <span>
+                    {data.storeSettings?.isDeliveryOpen
+                      ? "Delivery Aberto"
+                      : "Delivery Pausado"}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -993,12 +1142,19 @@ export function ErpWorkspace({
                   </div>
                 </div>
 
-                {/* 4 KPI Tiles */}
+                {/* 4 Interactive KPI Tiles */}
                 <div className="grid gap-4 sm:grid-cols-2 xl:col-span-7">
-                  <div className="card-bistro flex flex-col justify-between p-5">
-                    <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      canAccessTab(operatorSession.role, "tables") &&
+                      setActiveTab("tables")
+                    }
+                    className="fm-service-card flex flex-col justify-between p-5 text-left"
+                  >
+                    <div className="flex w-full items-center justify-between">
                       <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                        Mesas &amp; Salão
+                        Mesas &amp; Reservas
                       </p>
                       <span className="rounded-xl bg-amber-500/12 p-2 text-amber-600 dark:text-amber-400">
                         <UtensilsCrossed className="h-4 w-4" />
@@ -1009,12 +1165,20 @@ export function ErpWorkspace({
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
                       {data.metrics.activeOrdersCount} pedidos abertos ·{" "}
-                      {data.metrics.waiterCallsCount} chamados
+                      {data.reservations.filter((r) => r.status === "CONFIRMADA").length}{" "}
+                      reservas
                     </p>
-                  </div>
+                  </button>
 
-                  <div className="card-bistro flex flex-col justify-between p-5">
-                    <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      canAccessTab(operatorSession.role, "delivery") &&
+                      setActiveTab("delivery")
+                    }
+                    className="fm-service-card flex flex-col justify-between p-5 text-left"
+                  >
+                    <div className="flex w-full items-center justify-between">
                       <p className="text-xs font-semibold text-[var(--text-secondary)]">
                         Delivery &amp; KDS
                       </p>
@@ -1028,10 +1192,17 @@ export function ErpWorkspace({
                     <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
                       Receita delivery hoje: {formatBRL(data.metrics.deliveryRevenue)}
                     </p>
-                  </div>
+                  </button>
 
-                  <div className="card-bistro flex flex-col justify-between p-5">
-                    <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      canAccessTab(operatorSession.role, "customers") &&
+                      setActiveTab("customers")
+                    }
+                    className="fm-service-card flex flex-col justify-between p-5 text-left"
+                  >
+                    <div className="flex w-full items-center justify-between">
                       <p className="text-xs font-semibold text-[var(--text-secondary)]">
                         Clube &amp; Satisfação
                       </p>
@@ -1049,10 +1220,17 @@ export function ErpWorkspace({
                     <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
                       {activePointsTotal} pts acumulados · {data.metrics.reviewsCount} avaliações
                     </p>
-                  </div>
+                  </button>
 
-                  <div className="card-bistro flex flex-col justify-between p-5">
-                    <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      canAccessTab(operatorSession.role, "inventory") &&
+                      setActiveTab("inventory")
+                    }
+                    className="fm-service-card flex flex-col justify-between p-5 text-left"
+                  >
+                    <div className="flex w-full items-center justify-between">
                       <p className="text-xs font-semibold text-[var(--text-secondary)]">
                         Alertas de Estoque
                       </p>
@@ -1066,7 +1244,38 @@ export function ErpWorkspace({
                     <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
                       Insumos ou produtos abaixo do mínimo
                     </p>
-                  </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Central de Ações Rápidas do Turno */}
+              <div className="card-bistro p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
+                    Acesso Rápido do Turno
+                  </h3>
+                  <span className="text-[11px] text-[var(--text-secondary)]">
+                    Atalhos liberados para {ROLE_LABELS[operatorSession.role]}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  {allNavItems
+                    .filter((item) => item.id !== "overview")
+                    .slice(0, 6)
+                    .map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setActiveTab(item.id)}
+                          className="flex items-center gap-2 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)]/75 px-3 py-2.5 text-left text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-primary)] hover:bg-[var(--bg-surface)]"
+                        >
+                          <Icon className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
                 </div>
               </div>
 
@@ -1556,7 +1765,7 @@ export function ErpWorkspace({
 
       {/* Mobile Bottom Quick Dock */}
       <nav
-        className="cafe-topbar safe-bottom fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t px-2 pt-1.5 lg:hidden"
+        className="fm-mobile-dock safe-bottom fixed inset-x-0 bottom-0 z-30 flex items-center justify-around px-2 pt-1.5 lg:hidden"
         aria-label="Atalhos mobile"
       >
         {mobileDockTabs.map((item) => {

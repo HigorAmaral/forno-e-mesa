@@ -8,7 +8,6 @@ export type AppEventType =
   | "kds.updated"
   | "table.updated"
   | "store.updated"
-  | "reservation.created"
   | "cake.created";
 
 export interface AppEventPayload {

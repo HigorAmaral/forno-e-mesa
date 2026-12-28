@@ -57,6 +57,15 @@ export interface StoreSettingsDto {
   loyaltyPointsPerReal: number;
   loyaltyRedeemPoints: number;
   loyaltyRedeemValue: number;
+  enforceSchedule: boolean;
+  autoPrintOrders: boolean;
+  printBridgeUrl: string | null;
+  notifyEmail: boolean;
+  notifyWhatsapp: boolean;
+  promoBannerActive: boolean;
+  promoBannerText: string | null;
+  fiscalProvider: string;
+  fiscalEnvironment: string;
   updatedAt: string;
 }
 
@@ -276,6 +285,10 @@ export interface OrderDto {
   changeFor: number | null;
   estimatedMinutes: number | null;
   trackingToken: string | null;
+  fiscalStatus?: string | null;
+  fiscalNumber?: string | null;
+  fiscalUrl?: string | null;
+  fiscalError?: string | null;
   scheduledFor: string | null;
   couponCode: string | null;
   cancelReason: string | null;
@@ -515,6 +528,7 @@ export interface StorefrontPublicPayload {
   averageRating: number;
   reviewsCount: number;
   recentReviews: OrderReviewDto[];
+  ovenNow: Array<{ productId: number; name: string; status: string; bakeTime: string }>;
 }
 
 export interface DashboardSnapshotDto {

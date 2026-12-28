@@ -5,6 +5,7 @@ import { roundMoney } from "@/lib/domain";
 import { recordAuditLog, requireOperatorSession } from "@/server/auth/session";
 import { createCakeOrder, listProductionData } from "@/server/services/production.service";
 import { serializeCakeOrder } from "@/server/services/serializers";
+import { notifyCakeReady } from "@/server/services/notifications.service";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +86,17 @@ export async function PATCH(request: Request) {
         entity: "CakeCustomOrder",
         entityId: row.code,
         details: `+R$ ${depositDelta.toFixed(2)} (total pago: R$ ${toNum(row.depositPaid).toFixed(2)})`,
+      });
+    }
+
+    if (parsed.data.status === "PRONTA") {
+      void notifyCakeReady({
+        code: row.code,
+        title: row.title,
+        customerName: row.customerName,
+        customerPhone: row.customerPhone,
+        deliveryDate: row.deliveryDate,
+        deliverySlot: row.deliverySlot,
       });
     }
 

@@ -28,6 +28,7 @@ import {
   type OrderStatus,
 } from "../../lib/domain/index.ts";
 import { getOrCreateSettings, serializeOrder } from "./serializers.ts";
+import { notifyOrderStatus } from "./notifications.service.ts";
 
 const ORDER_INCLUDE = {
   table: { select: { number: true, name: true } },
@@ -376,7 +377,7 @@ export async function createOrAppendOrder(
             manualOpen: manualFlag,
             businessHoursJson: settings.businessHoursJson,
             closedMessage: settings.closedMessage,
-            enforceSchedule: false, // Operational toggle controls availability unless manually paused; schedule displayed in UI
+            enforceSchedule: settings.enforceSchedule,
           });
           if (!evalOpen.isOpen) {
             throw new Error(evalOpen.message);
@@ -1008,6 +1009,16 @@ export async function acceptOrder(orderId: number, actorName: string): Promise<O
   });
 
   eventBus.publish({ type: "order.updated", orderCode: updated.code, channel: updated.channel });
+  if (updated.deliveryStatus) {
+    void notifyOrderStatus({
+      orderCode: updated.code,
+      status: updated.deliveryStatus as DeliveryStatus,
+      customerName: updated.customerName,
+      customerPhone: updated.customerPhone,
+      courierName: updated.courierName,
+      trackingUrl: updated.trackingToken ? `/acompanhar/${updated.code}?token=${encodeURIComponent(updated.trackingToken)}` : null,
+    });
+  }
   return updated;
 }
 

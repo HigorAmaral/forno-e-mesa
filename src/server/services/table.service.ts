@@ -132,7 +132,7 @@ export async function createReservation(data: {
   });
 
   eventBus.publish({
-    type: "reservation.created",
+    type: "table.updated",
     summary: `Nova reserva ${row.code} — ${row.customerName} (${row.partySize} pessoas)`,
   });
 

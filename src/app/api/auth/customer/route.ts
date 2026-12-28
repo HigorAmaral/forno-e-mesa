@@ -20,6 +20,7 @@ import {
 import { normalizePhone } from "@/lib/domain";
 import { CustomerAddressSchema } from "@/lib/schemas";
 import { getCustomerPortalData } from "@/server/services/customer.service";
+import { sendRecoveryCode } from "@/server/services/notifications.service";
 
 const CUSTOMER_RECOVERY_COOKIE_NAME = "fm_customer_recovery";
 
@@ -204,10 +205,23 @@ export async function POST(request: Request) {
         exp: Date.now() + 10 * 60 * 1000,
       });
 
+      const delivery = await sendRecoveryCode({
+        email: customer.email,
+        phone: customer.phone,
+        customerName: customer.name,
+        code,
+        expiresInMinutes: 10,
+      });
+
       const res = NextResponse.json({
         ok: true,
         maskedEmail: maskEmail(customer.email),
-        verificationCode: code,
+        delivered: delivery.delivered,
+        deliveryChannels: {
+          email: delivery.emailSent,
+          whatsapp: delivery.whatsappSent,
+        },
+        ...(delivery.delivered ? {} : { verificationCode: code }),
         expiresInMinutes: 10,
       });
       res.cookies.set(CUSTOMER_RECOVERY_COOKIE_NAME, recoveryToken, {

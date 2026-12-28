@@ -11,6 +11,7 @@ export default async function AdminFinancePage() {
       initialEntries={data.entries}
       initialSettlements={data.courierSettlements}
       menuEngineering={data.menuEngineering}
+      analytics={{ abc: data.abc, comparison: data.comparison, losses: data.losses, lossesTotal: data.lossesTotal }}
     />
   );
 }

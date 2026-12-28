@@ -2,19 +2,44 @@
 
 import { useState } from "react";
 import { Bike, CheckCircle2, Download, Plus } from "lucide-react";
-import { formatBRL, type FinancialDreSummary } from "@/lib/domain";
+import { formatBRL, type AbcRow, type FinancialDreSummary, type PeriodComparison } from "@/lib/domain";
 import type { CourierSettlementSummary, FinancialEntryDto } from "@/lib/types";
+
+export interface FinanceAnalytics {
+  abc: AbcRow[];
+  comparison: { week: PeriodComparison; month: PeriodComparison };
+  losses: Array<{ id: number; name: string; qty: number; cost: number; reason: string; createdAt: string }>;
+  lossesTotal: number;
+}
+
+function DeltaBadge({ label, c }: { label: string; c: PeriodComparison }) {
+  const up = (c.deltaPct ?? 0) >= 0;
+  return (
+    <div className="surface-card p-5">
+      <p className="text-xs font-bold uppercase text-[var(--text-muted)]">{label}</p>
+      <p className="font-mono-num mt-1 text-2xl font-bold">{formatBRL(c.current)}</p>
+      <p className="text-[11px] text-[var(--text-secondary)]">
+        Anterior: {formatBRL(c.previous)} ·{" "}
+        <strong className={up ? "text-[var(--accent-success)]" : "text-[var(--accent-danger)]"}>
+          {c.deltaPct === null ? "sem base" : `${up ? "▲" : "▼"} ${Math.abs(c.deltaPct).toFixed(1)}%`}
+        </strong>
+      </p>
+    </div>
+  );
+}
 
 export function FinanceClient({
   initialDre,
   initialEntries,
   initialSettlements,
   menuEngineering,
+  analytics,
 }: {
   initialDre: FinancialDreSummary;
   initialEntries: FinancialEntryDto[];
   initialSettlements: CourierSettlementSummary[];
   menuEngineering: Array<{ id: number; name: string; price: number; cost: number; marginPct: number }>;
+  analytics: FinanceAnalytics;
 }) {
   const [dre, setDre] = useState(initialDre);
   const [entries, setEntries] = useState(initialEntries);
@@ -129,6 +154,41 @@ export function FinanceClient({
           <p className="text-[11px] text-[var(--text-secondary)]">A receber: {formatBRL(dre.receivablesPending)}</p>
         </div>
       </div>
+
+      {/* Comparativos semanal/mensal + perdas */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <DeltaBadge label="Faturamento 7 dias vs. 7 anteriores" c={analytics.comparison.week} />
+        <DeltaBadge label="Faturamento 30 dias vs. 30 anteriores" c={analytics.comparison.month} />
+        <div className="surface-card p-5">
+          <p className="text-xs font-bold uppercase text-[var(--text-muted)]">Perdas &amp; quebras (30 dias)</p>
+          <p className="font-mono-num mt-1 text-2xl font-bold text-[var(--accent-danger)]">{formatBRL(analytics.lossesTotal)}</p>
+          <p className="text-[11px] text-[var(--text-secondary)]">{analytics.losses.length} lançamento(s) · registre em Estoque</p>
+        </div>
+      </div>
+
+      {/* Curva ABC */}
+      <section className="surface-card overflow-x-auto">
+        <div className="border-b border-[var(--border-warm)] px-4 py-3">
+          <h2 className="font-display text-lg font-bold">Curva ABC de Produtos (30 dias)</h2>
+          <p className="text-[11px] text-[var(--text-secondary)]">A = 80% do faturamento · B = próximos 15% · C = cauda. Priorize estoque dos A e reveja os C de baixa margem.</p>
+        </div>
+        <table className="data-table">
+          <thead><tr><th>Classe</th><th>Produto</th><th>Qtd</th><th>Faturamento</th><th>% Acum.</th><th>Margem</th></tr></thead>
+          <tbody>
+            {analytics.abc.length === 0 && <tr><td colSpan={6} className="text-center text-xs text-[var(--text-muted)]">Sem vendas no período.</td></tr>}
+            {analytics.abc.slice(0, 25).map((r) => (
+              <tr key={r.id}>
+                <td><span className={`badge ${r.klass === "A" ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]" : r.klass === "B" ? "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]" : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"}`}>{r.klass}</span></td>
+                <td className="font-bold">{r.name}</td>
+                <td className="font-mono-num">{r.qty}</td>
+                <td className="font-mono-num">{formatBRL(r.revenue)}</td>
+                <td className="font-mono-num text-[var(--text-secondary)]">{r.cumulativePct.toFixed(1)}%</td>
+                <td className="font-mono-num font-bold">{formatBRL(r.margin)} ({r.marginPct.toFixed(0)}%)</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
 
       {/* Courier Settlements */}
       <section className="surface-card space-y-3 p-5">

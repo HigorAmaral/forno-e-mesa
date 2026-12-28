@@ -552,4 +552,21 @@ test("contingencia offline: clientTxId, codigo OFF, preview 80mm com PIX, estoqu
     snapPolicy.access === "operator" ? snapPolicy.allowedRoles : [],
     ["ADMIN", "GERENTE", "CAIXA", "GARCOM"],
   );
+
+  // Portal do motoboy, upload de fotos, NFC-e e limpeza de reservas
+  assert.equal(resolveRoutePolicy("/entregador/abc123tokenxyz", "GET").access, "public");
+  assert.equal(resolveRoutePolicy("/api/courier/abc123tokenxyz", "POST").access, "public");
+  const uploadPolicy = resolveRoutePolicy("/api/admin/uploads", "POST");
+  assert.equal(uploadPolicy.access, "operator");
+  assert.deepEqual(
+    uploadPolicy.access === "operator" ? uploadPolicy.allowedRoles : [],
+    ["ADMIN", "GERENTE"],
+  );
+  const fiscalPolicy = resolveRoutePolicy("/api/admin/orders/fiscal", "POST");
+  assert.equal(fiscalPolicy.access, "operator");
+  assert.deepEqual(
+    fiscalPolicy.access === "operator" ? fiscalPolicy.allowedRoles : [],
+    ["ADMIN", "GERENTE", "CAIXA"],
+  );
+  assert.notEqual(resolveRoutePolicy("/api/reservations/public", "POST").access, "public");
 });

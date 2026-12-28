@@ -1,4 +1,5 @@
 import { prisma, toNum } from "../db/prisma.ts";
+import { verifySecret } from "../auth/crypto.ts";
 import { ensureSeeded } from "../db/seed.ts";
 import { computeSalesByHour, roundMoney } from "../../lib/domain/index.ts";
 import type { DashboardSnapshotDto } from "../../lib/types.ts";
@@ -183,4 +184,27 @@ export async function listAuditLogsAdmin() {
     ...r,
     createdAt: r.createdAt.toISOString(),
   }));
+}
+
+const DEFAULT_SEED_PASSWORDS = ["forno2026", "caixa2026", "garcom2026", "cozinha2026", "123456"];
+const DEFAULT_SEED_PINS = ["1010", "2020", "3030", "2026", "1234"];
+
+export async function detectDefaultStaffCredentials(): Promise<
+  Array<{ id: number; name: string; role: string; defaultPassword: boolean; defaultPin: boolean }>
+> {
+  await ensureSeeded();
+  const users = await prisma.staffUser.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true, role: true, passwordHash: true, pinHash: true },
+    orderBy: { id: "asc" },
+  });
+  const warnings: Array<{ id: number; name: string; role: string; defaultPassword: boolean; defaultPin: boolean }> = [];
+  for (const u of users) {
+    const defaultPassword = DEFAULT_SEED_PASSWORDS.some((p) => verifySecret(p, u.passwordHash));
+    const defaultPin = u.pinHash ? DEFAULT_SEED_PINS.some((p) => verifySecret(p, u.pinHash)) : false;
+    if (defaultPassword || defaultPin) {
+      warnings.push({ id: u.id, name: u.name, role: u.role, defaultPassword, defaultPin });
+    }
+  }
+  return warnings;
 }

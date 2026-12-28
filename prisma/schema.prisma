@@ -41,6 +41,15 @@ model StoreSettings {
   loyaltyPointsPerReal Decimal  @default(0.1) @db.Decimal(6, 3)
   loyaltyRedeemPoints  Int      @default(10)
   loyaltyRedeemValue   Decimal  @default(15) @db.Decimal(10, 2)
+  enforceSchedule      Boolean  @default(false)
+  autoPrintOrders      Boolean  @default(false)
+  printBridgeUrl       String?
+  notifyEmail          Boolean  @default(true)
+  notifyWhatsapp       Boolean  @default(false)
+  promoBannerActive    Boolean  @default(false)
+  promoBannerText      String?
+  fiscalProvider       String   @default("NENHUM") // NENHUM | FOCUS_NFE | NUVEM_FISCAL
+  fiscalEnvironment    String   @default("HOMOLOGACAO") // HOMOLOGACAO | PRODUCAO
   updatedAt            DateTime @updatedAt
 }
 
@@ -183,10 +192,12 @@ model Courier {
   plate      String?
   defaultFee Decimal  @default(5) @db.Decimal(10, 2)
   isActive   Boolean  @default(true)
+  portalToken String?
   orders     Order[]
   createdAt  DateTime @default(now())
 
   @@index([isActive])
+  @@index([portalToken])
 }
 
 model DiningTable {
@@ -305,6 +316,10 @@ model Order {
   changeFor               Decimal?           @db.Decimal(10, 2)
   estimatedMinutes        Int?
   trackingToken           String?            @unique
+  fiscalStatus            String?            // EMITIDA | ERRO
+  fiscalNumber            String?
+  fiscalUrl               String?
+  fiscalError             String?
   scheduledFor            String?
   couponCode              String?
   cancelReason            String?

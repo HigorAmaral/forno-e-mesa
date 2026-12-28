@@ -64,6 +64,15 @@ export function serializeStoreSettings(s: {
   loyaltyPointsPerReal: unknown;
   loyaltyRedeemPoints: number;
   loyaltyRedeemValue: unknown;
+  enforceSchedule: boolean;
+  autoPrintOrders: boolean;
+  printBridgeUrl: string | null;
+  notifyEmail: boolean;
+  notifyWhatsapp: boolean;
+  promoBannerActive: boolean;
+  promoBannerText: string | null;
+  fiscalProvider: string;
+  fiscalEnvironment: string;
   updatedAt: Date;
 }): StoreSettingsDto {
   return {
@@ -99,6 +108,15 @@ export function serializeStoreSettings(s: {
     loyaltyPointsPerReal: toNum(s.loyaltyPointsPerReal),
     loyaltyRedeemPoints: s.loyaltyRedeemPoints,
     loyaltyRedeemValue: toNum(s.loyaltyRedeemValue),
+    enforceSchedule: s.enforceSchedule,
+    autoPrintOrders: s.autoPrintOrders,
+    printBridgeUrl: s.printBridgeUrl,
+    notifyEmail: s.notifyEmail,
+    notifyWhatsapp: s.notifyWhatsapp,
+    promoBannerActive: s.promoBannerActive,
+    promoBannerText: s.promoBannerText,
+    fiscalProvider: s.fiscalProvider,
+    fiscalEnvironment: s.fiscalEnvironment,
     updatedAt: s.updatedAt.toISOString(),
   };
 }
@@ -476,6 +494,10 @@ export function serializeOrder(o: {
   changeFor: unknown;
   estimatedMinutes: number | null;
   trackingToken: string | null;
+  fiscalStatus?: string | null;
+  fiscalNumber?: string | null;
+  fiscalUrl?: string | null;
+  fiscalError?: string | null;
   scheduledFor: string | null;
   couponCode: string | null;
   cancelReason: string | null;
@@ -546,6 +568,10 @@ export function serializeOrder(o: {
     changeFor: toNullableNum(o.changeFor),
     estimatedMinutes: o.estimatedMinutes,
     trackingToken: o.trackingToken,
+    fiscalStatus: o.fiscalStatus ?? null,
+    fiscalNumber: o.fiscalNumber ?? null,
+    fiscalUrl: o.fiscalUrl ?? null,
+    fiscalError: o.fiscalError ?? null,
     scheduledFor: o.scheduledFor,
     couponCode: o.couponCode,
     cancelReason: o.cancelReason,

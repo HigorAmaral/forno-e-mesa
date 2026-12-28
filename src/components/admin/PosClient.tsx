@@ -887,6 +887,7 @@ export function PosClient({
         storeName={catalogSettings.storeName}
         storeAddress={catalogSettings.address}
         storePhone={catalogSettings.phone}
+        printBridgeUrl={catalogSettings.printBridgeUrl}
         onClose={() => setReceiptOrder(null)}
       />
     </div>

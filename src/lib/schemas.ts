@@ -424,6 +424,15 @@ export const StoreSettingsUpdateSchema = z.object({
   loyaltyPointsPerReal: z.number().min(0).max(10).optional(),
   loyaltyRedeemPoints: z.number().int().min(1).max(1000).optional(),
   loyaltyRedeemValue: z.number().min(1).max(500).optional(),
+  enforceSchedule: z.boolean().optional(),
+  autoPrintOrders: z.boolean().optional(),
+  printBridgeUrl: z.string().max(200).nullable().optional(),
+  notifyEmail: z.boolean().optional(),
+  notifyWhatsapp: z.boolean().optional(),
+  promoBannerActive: z.boolean().optional(),
+  promoBannerText: z.string().max(160).nullable().optional(),
+  fiscalProvider: z.enum(["NENHUM", "FOCUS_NFE", "NUVEM_FISCAL"]).optional(),
+  fiscalEnvironment: z.enum(["HOMOLOGACAO", "PRODUCAO"]).optional(),
 });
 
 export const StaffUserCreateSchema = z.object({

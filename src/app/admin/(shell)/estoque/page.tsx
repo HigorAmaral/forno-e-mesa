@@ -9,6 +9,7 @@ export default async function AdminInventoryPage() {
   return (
     <InventoryCashClient
       initialIngredients={inv.ingredients}
+      initialProducts={inv.products}
       initialMovements={inv.movements}
       initialOpenCash={cash.openSession}
       initialSessions={cash.sessions}

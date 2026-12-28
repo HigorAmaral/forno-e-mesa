@@ -129,7 +129,7 @@ export async function createCakeOrder(data: {
 
 export async function listInventoryAndMovements() {
   await ensureSeeded();
-  const [ingredients, movements] = await Promise.all([
+  const [ingredients, movements, products] = await Promise.all([
     prisma.ingredient.findMany({ orderBy: { name: "asc" } }),
     prisma.stockMovement.findMany({
       include: {
@@ -139,9 +139,15 @@ export async function listInventoryAndMovements() {
       orderBy: { createdAt: "desc" },
       take: 60,
     }),
+    prisma.product.findMany({
+      where: { isAvailable: true },
+      select: { id: true, name: true, stockQty: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
   return {
     ingredients: ingredients.map(serializeIngredient),
+    products: products.map((p) => ({ id: p.id, name: p.name, stockQty: toNum(p.stockQty) })),
     movements: movements.map(serializeStockMovement),
   };
 }

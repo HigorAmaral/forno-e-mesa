@@ -10,15 +10,41 @@ export function ReceiptPrintModal({
   storeName = "Forno & Mesa",
   storeAddress = "Rua das Flores, 240 — Centro",
   storePhone = "(11) 99999-0000",
+  printBridgeUrl,
   onClose,
 }: {
   order: OrderDto | null;
   storeName?: string;
   storeAddress?: string;
   storePhone?: string;
+  printBridgeUrl?: string | null;
   onClose: () => void;
 }) {
   const [ticketMode, setTicketMode] = useState<"CLIENTE" | "COZINHA">("CLIENTE");
+  const [bridgeMsg, setBridgeMsg] = useState<string | null>(null);
+
+  async function handlePrintBridge() {
+    if (!order || !printBridgeUrl?.trim()) {
+      window.print();
+      return;
+    }
+    setBridgeMsg(null);
+    try {
+      const res = await fetch(printBridgeUrl.trim(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: ticketMode, storeName, storeAddress, storePhone, order }),
+      });
+      if (res.ok) {
+        setBridgeMsg("Enviado para a impressora térmica!");
+        return;
+      }
+    } catch {
+      // Fallback para impressão do navegador
+    }
+    setBridgeMsg("Ponte térmica indisponível — abrindo impressão do navegador.");
+    window.print();
+  }
 
   useEffect(() => {
     if (!order) return;
@@ -246,17 +272,23 @@ export function ReceiptPrintModal({
           )}
         </div>
 
+        {bridgeMsg && (
+          <p className="mt-3 rounded-lg bg-[var(--bg-elevated)] px-3 py-2 text-center text-[11px] font-semibold text-[var(--text-secondary)]">
+            {bridgeMsg}
+          </p>
+        )}
+
         <div className="mt-4 flex gap-2">
           <button type="button" onClick={onClose} className="btn-secondary flex-1 py-2.5 text-xs">
             Fechar
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => void handlePrintBridge()}
             className="btn-primary flex-1 py-2.5 text-xs"
           >
             <Printer className="h-4 w-4" />
-            Imprimir 80mm
+            {printBridgeUrl?.trim() ? "Imprimir (Térmica)" : "Imprimir 80mm"}
           </button>
         </div>
       </div>

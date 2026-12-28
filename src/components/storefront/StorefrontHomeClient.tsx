@@ -66,7 +66,7 @@ export function StorefrontHomeClient({
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  const { storeSettings, paymentGateway, openStatus, categories, zones, coupons, averageRating, reviewsCount, recentReviews } =
+  const { storeSettings, paymentGateway, openStatus, categories, zones, coupons, averageRating, reviewsCount, recentReviews, ovenNow } =
     initialData;
 
   const currentZone = useMemo(
@@ -262,6 +262,25 @@ export function StorefrontHomeClient({
               </span>
               <ArrowRight className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
             </Link>
+          )}
+
+          {storeSettings.promoBannerActive && storeSettings.promoBannerText && (
+            <div className="rounded-lg bg-[var(--accent-primary)] px-4 py-2.5 text-center text-xs font-bold text-white">
+              {storeSettings.promoBannerText}
+            </div>
+          )}
+
+          {ovenNow.length > 0 && (
+            <div className="rounded-lg border border-[var(--brand-gold)]/50 bg-[var(--accent-warning-soft)] px-4 py-2.5 text-xs">
+              <p className="font-bold text-[var(--text-primary)]">🔥 Saindo do forno agora</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {ovenNow.map((o) => (
+                  <span key={`${o.productId}-${o.status}-${o.bakeTime}`} className="rounded-full bg-[var(--bg-surface)] px-2.5 py-1 font-semibold text-[var(--text-primary)]">
+                    {o.name} · {o.status === "NO_FORNO" ? `no forno${o.bakeTime ? ` (${o.bakeTime})` : ""}` : "quentinho"}
+                  </span>
+                ))}
+              </div>
+            </div>
           )}
 
           {!openStatus.isOpen && (

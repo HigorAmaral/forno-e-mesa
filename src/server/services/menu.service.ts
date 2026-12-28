@@ -16,7 +16,7 @@ import { getPaymentGatewayStatus } from "./payment.service.ts";
 export async function getPublicStorefront(): Promise<StorefrontPublicPayload> {
   await ensureSeeded();
 
-  const [settingsRow, categories, zones, coupons, reviewAgg, recentReviews] = await Promise.all([
+  const [settingsRow, categories, zones, coupons, reviewAgg, recentReviews, ovenBatches] = await Promise.all([
     getOrCreateSettings(),
     prisma.category.findMany({
       where: { isActive: true },
@@ -56,6 +56,17 @@ export async function getPublicStorefront(): Promise<StorefrontPublicPayload> {
       orderBy: { createdAt: "desc" },
       take: 6,
     }),
+    prisma.bakeryBatch.findMany({
+      where: {
+        OR: [
+          { status: "NO_FORNO" },
+          { status: "PRONTA", createdAt: { gte: new Date(Date.now() - 3 * 3600_000) } },
+        ],
+        product: { isAvailable: true },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+    }),
   ]);
 
   const now = new Date();
@@ -70,7 +81,7 @@ export async function getPublicStorefront(): Promise<StorefrontPublicPayload> {
     manualOpen: storeSettings.isDeliveryOpen,
     businessHoursJson: storeSettings.businessHoursJson,
     closedMessage: storeSettings.closedMessage,
-    enforceSchedule: false,
+    enforceSchedule: storeSettings.enforceSchedule,
   });
 
   return {
@@ -83,6 +94,12 @@ export async function getPublicStorefront(): Promise<StorefrontPublicPayload> {
     averageRating: reviewAgg._avg.rating ? Number(reviewAgg._avg.rating.toFixed(1)) : 5.0,
     reviewsCount: reviewAgg._count.id,
     recentReviews: recentReviews.map(serializeReview),
+    ovenNow: ovenBatches.map((b) => ({
+      productId: b.productId,
+      name: b.productName,
+      status: b.status,
+      bakeTime: b.bakeTime,
+    })),
   };
 }
 

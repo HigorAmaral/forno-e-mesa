@@ -7,3 +7,4 @@ export * from "./loyalty.ts";
 export * from "./dre.ts";
 export * from "./whatsapp.ts";
 export * from "./validation.ts";
+export * from "./analytics.ts";

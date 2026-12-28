@@ -33,7 +33,7 @@ export function resolveRoutePolicy(
     pathname === "/erp" ||
     pathname === "/delivery" ||
     pathname === "/conta" ||
-    pathname === "/reservas" ||
+    /^\/entregador\/[^/]+$/.test(pathname) ||
     pathname === "/encomendas" ||
     pathname === "/offline.html" ||
     pathname === "/manifest.webmanifest" ||
@@ -79,8 +79,8 @@ export function resolveRoutePolicy(
       (pathname === "/api/payments/sync" && method === "POST") ||
       pathname === "/api/webhooks/mercadopago" ||
       (pathname === "/api/reviews" && method === "POST") ||
-      (pathname === "/api/reservations/public" && method === "POST") ||
       (pathname === "/api/cakes/public" && method === "POST") ||
+      /^\/api\/courier\/[^/]+$/.test(pathname) ||
       /^\/api\/events\/order\/[^/]+$/.test(pathname)
     ) {
       return { access: "public" };
@@ -108,8 +108,13 @@ export function resolveRoutePolicy(
       return { access: "operator", allowedRoles: ADMIN_GERENTE, isApi: true };
     }
 
+    if (pathname === "/api/admin/orders/fiscal") {
+      return { access: "operator", allowedRoles: POS_ROLES, isApi: true };
+    }
+
     // Admin APIs (strict RBAC)
     if (
+      pathname.startsWith("/api/admin/uploads") ||
       pathname.startsWith("/api/admin/finance") ||
       pathname.startsWith("/api/admin/staff") ||
       pathname.startsWith("/api/admin/settings") ||

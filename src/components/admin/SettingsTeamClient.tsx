@@ -28,6 +28,15 @@ import type {
   StaffUserDto,
   StoreSettingsDto,
 } from "@/lib/types";
+import type { NotificationProviderStatus } from "@/server/services/notifications.service";
+
+interface SecurityWarning {
+  id: number;
+  name: string;
+  role: string;
+  defaultPassword: boolean;
+  defaultPin: boolean;
+}
 
 export function SettingsTeamClient({
   initialSettings,
@@ -35,19 +44,26 @@ export function SettingsTeamClient({
   initialAuditLogs,
   gatewayStatus,
   initialPixQrDataUrl,
+  securityWarnings = [],
+  notificationStatus,
 }: {
   initialSettings: StoreSettingsDto;
   initialStaff: StaffUserDto[];
   initialAuditLogs: AuditLogDto[];
   gatewayStatus: PaymentGatewayStatusDto;
   initialPixQrDataUrl: string | null;
+  securityWarnings?: SecurityWarning[];
+  notificationStatus?: NotificationProviderStatus;
 }) {
   const [settings, setSettings] = useState<StoreSettingsDto>(initialSettings);
   const [schedule, setSchedule] = useState<WeeklySchedule>(() =>
     parseWeeklySchedule(initialSettings.businessHoursJson),
   );
   const [staff, setStaff] = useState<StaffUserDto[]>(initialStaff);
+  const [warnings, setWarnings] = useState<SecurityWarning[]>(securityWarnings);
   const [newUser, setNewUser] = useState({ name: "", email: "", role: "CAIXA", password: "", pin: "" });
+  const [editStaffId, setEditStaffId] = useState<number | null>(null);
+  const [editCreds, setEditCreds] = useState({ password: "", pin: "" });
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -113,6 +129,16 @@ export function SettingsTeamClient({
           isPickupOpen: settings.isPickupOpen,
           closedMessage: settings.closedMessage,
           autoAcceptOrders: settings.autoAcceptOrders,
+          cnpj: settings.cnpj?.trim() || null,
+          enforceSchedule: settings.enforceSchedule,
+          autoPrintOrders: settings.autoPrintOrders,
+          printBridgeUrl: settings.printBridgeUrl?.trim() || null,
+          notifyEmail: settings.notifyEmail,
+          notifyWhatsapp: settings.notifyWhatsapp,
+          promoBannerActive: settings.promoBannerActive,
+          promoBannerText: settings.promoBannerText?.trim() || null,
+          fiscalProvider: settings.fiscalProvider,
+          fiscalEnvironment: settings.fiscalEnvironment,
           defaultPrepMinutes: Number(settings.defaultPrepMinutes) || 18,
           dailyGoal: Number(settings.dailyGoal) || 2500,
           defaultServiceFeePct: Number(settings.defaultServiceFeePct) || 0,
@@ -200,6 +226,42 @@ export function SettingsTeamClient({
     }
   }
 
+  async function saveStaffCreds(userId: number) {
+    if (!editCreds.password && !editCreds.pin) return;
+    const res = await fetch("/api/admin/staff", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: userId,
+        ...(editCreds.password.length >= 4 ? { password: editCreds.password } : {}),
+        ...(editCreds.pin.length >= 4 ? { pin: editCreds.pin } : {}),
+      }),
+    });
+    if (res.ok) {
+      const j = await res.json();
+      setStaff(staff.map((u) => (u.id === userId ? j.staffUser : u)));
+      setWarnings((prev) =>
+        prev
+          .map((w) =>
+            w.id !== userId
+              ? w
+              : {
+                  ...w,
+                  defaultPassword: editCreds.password.length >= 4 ? false : w.defaultPassword,
+                  defaultPin: editCreds.pin.length >= 4 ? false : w.defaultPin,
+                },
+          )
+          .filter((w) => w.defaultPassword || w.defaultPin),
+      );
+      setEditStaffId(null);
+      setEditCreds({ password: "", pin: "" });
+      flash("Credenciais do colaborador atualizadas!");
+    } else {
+      const j = await res.json().catch(() => ({}));
+      flash(j.error ?? "Erro ao atualizar credenciais.");
+    }
+  }
+
   return (
     <div className="space-y-8">
       <div>
@@ -208,6 +270,39 @@ export function SettingsTeamClient({
           Dados comerciais, PIX Direto (Banco Central), taxas de cartão, gateway Mercado Pago, permissões RBAC e auditoria.
         </p>
       </div>
+
+      {warnings.length > 0 && (
+        <div className="rounded-xl border border-[var(--accent-danger)]/40 bg-[var(--accent-danger-soft)] px-4 py-3 text-xs text-[var(--accent-danger)]">
+          <p className="font-bold">Alerta de segurança: credenciais padrão detectadas</p>
+          <p className="mt-1">
+            Troque a senha e o PIN antes de colocar em produção:{" "}
+            <strong>
+              {warnings
+                .map(
+                  (w) =>
+                    `${w.name} (${[w.defaultPassword ? "senha" : "", w.defaultPin ? "PIN" : ""].filter(Boolean).join(" e ")})`,
+                )
+                .join(", ")}
+            </strong>
+            . Use o botão &ldquo;Trocar senha/PIN&rdquo; na seção Equipe abaixo.
+          </p>
+        </div>
+      )}
+
+      {notificationStatus && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span
+            className={`badge ${notificationStatus.emailConfigured ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]" : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"}`}
+          >
+            E-mail: {notificationStatus.emailConfigured ? `Ativo (${notificationStatus.emailProvider})` : "Não configurado (RESEND_API_KEY)"}
+          </span>
+          <span
+            className={`badge ${notificationStatus.whatsappConfigured ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]" : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"}`}
+          >
+            WhatsApp: {notificationStatus.whatsappConfigured ? `Ativo (${notificationStatus.whatsappProvider})` : "Não configurado"}
+          </span>
+        </div>
+      )}
 
       {toast && (
         <div className="rounded-xl bg-[var(--accent-success-soft)] px-4 py-2.5 text-xs font-bold text-[var(--accent-success)]">
@@ -251,7 +346,27 @@ export function SettingsTeamClient({
             <label className="flex items-center gap-2"><input type="checkbox" checked={settings.isDeliveryOpen} onChange={(e) => setSettings({ ...settings, isDeliveryOpen: e.target.checked })} /> Delivery Aberto</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={settings.isPickupOpen} onChange={(e) => setSettings({ ...settings, isPickupOpen: e.target.checked })} /> Retirada Aberta</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={settings.autoAcceptOrders} onChange={(e) => setSettings({ ...settings, autoAcceptOrders: e.target.checked })} /> Aceitar pedidos automaticamente</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={settings.enforceSchedule} onChange={(e) => setSettings({ ...settings, enforceSchedule: e.target.checked })} /> Bloquear pedidos fora do horário de funcionamento</label>
           </div>
+        </section>
+
+        {/* Operação: impressão, notificações, vitrine e fiscal */}
+        <section className="surface-card space-y-4 p-6">
+          <h2 className="font-display text-xl font-bold">Impressão, Avisos, Vitrine &amp; Fiscal</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="field-label">CNPJ<input value={settings.cnpj ?? ""} onChange={(e) => setSettings({ ...settings, cnpj: e.target.value })} className="input-field font-mono-num" placeholder="00.000.000/0000-00" /></label>
+            <label className="field-label">Provedor fiscal (NFC-e)<select value={settings.fiscalProvider} onChange={(e) => setSettings({ ...settings, fiscalProvider: e.target.value })} className="input-field"><option value="NENHUM">Nenhum (desativado)</option><option value="FOCUS_NFE">Focus NFe</option><option value="NUVEM_FISCAL">Nuvem Fiscal</option></select></label>
+            <label className="field-label">Ambiente fiscal<select value={settings.fiscalEnvironment} onChange={(e) => setSettings({ ...settings, fiscalEnvironment: e.target.value })} className="input-field"><option value="HOMOLOGACAO">Homologação (testes)</option><option value="PRODUCAO">Produção</option></select></label>
+            <label className="field-label sm:col-span-2">Ponte de impressão térmica (URL opcional, ex.: http://localhost:9100/print)<input value={settings.printBridgeUrl ?? ""} onChange={(e) => setSettings({ ...settings, printBridgeUrl: e.target.value })} className="input-field normal-case font-normal" /></label>
+            <label className="field-label sm:col-span-2 lg:col-span-3">Faixa promocional na vitrine (ex.: Combo do dia: Café + Croissant por R$ 19,90)<input value={settings.promoBannerText ?? ""} maxLength={160} onChange={(e) => setSettings({ ...settings, promoBannerText: e.target.value })} className="input-field normal-case font-normal" /></label>
+          </div>
+          <div className="flex flex-wrap gap-6 text-xs font-bold">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={settings.autoPrintOrders} onChange={(e) => setSettings({ ...settings, autoPrintOrders: e.target.checked })} /> Imprimir comanda automaticamente em novos pedidos</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={settings.notifyEmail} onChange={(e) => setSettings({ ...settings, notifyEmail: e.target.checked })} /> Avisar cliente por e-mail</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={settings.notifyWhatsapp} onChange={(e) => setSettings({ ...settings, notifyWhatsapp: e.target.checked })} /> Avisar cliente por WhatsApp</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={settings.promoBannerActive} onChange={(e) => setSettings({ ...settings, promoBannerActive: e.target.checked })} /> Exibir faixa promocional</label>
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">E-mail/WhatsApp/NFC-e exigem credenciais nas variáveis de ambiente (veja .env.example). Sem elas, o sistema segue funcionando normalmente.</p>
         </section>
 
         {/* Payments, PIX & Mercado Pago */}
@@ -471,18 +586,73 @@ export function SettingsTeamClient({
             </h2>
           </div>
           <table className="data-table">
-            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>PIN</th></tr></thead>
+            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>PIN</th><th></th></tr></thead>
             <tbody>
-              {staff.map((u) => (
-                <tr key={u.id}>
-                  <td className="font-bold">{u.name}</td>
-                  <td className="text-xs">{u.email}</td>
-                  <td><span className="badge bg-[var(--bg-elevated)]">{ROLE_LABELS[u.role]}</span></td>
-                  <td className="text-xs">{u.hasPin ? "Configurado" : "—"}</td>
-                </tr>
-              ))}
+              {staff.map((u) => {
+                const warn = warnings.find((w) => w.id === u.id);
+                return (
+                  <tr key={u.id}>
+                    <td className="font-bold">
+                      {u.name}
+                      {warn && (
+                        <span className="ml-2 inline-block rounded bg-[var(--accent-danger-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent-danger)]">
+                          Padrão
+                        </span>
+                      )}
+                    </td>
+                    <td className="text-xs">{u.email}</td>
+                    <td><span className="badge bg-[var(--bg-elevated)]">{ROLE_LABELS[u.role]}</span></td>
+                    <td className="text-xs">{u.hasPin ? "Configurado" : "—"}</td>
+                    <td className="text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditStaffId(editStaffId === u.id ? null : u.id);
+                          setEditCreds({ password: "", pin: "" });
+                        }}
+                        className="btn-secondary h-7 px-2 text-[11px] whitespace-nowrap"
+                      >
+                        {editStaffId === u.id ? "Cancelar" : "Trocar senha/PIN"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+          {editStaffId !== null && (
+            <div className="flex flex-wrap items-end gap-2 border-t border-[var(--border-warm)] bg-[var(--bg-elevated)]/60 p-4">
+              <label className="field-label flex-1 min-w-[140px]">
+                Nova senha (opcional)
+                <input
+                  type="password"
+                  minLength={4}
+                  value={editCreds.password}
+                  onChange={(e) => setEditCreds({ ...editCreds, password: e.target.value })}
+                  placeholder="Mín. 4 caracteres"
+                  className="input-field py-1.5 text-xs"
+                />
+              </label>
+              <label className="field-label w-36">
+                Novo PIN (opcional)
+                <input
+                  type="password"
+                  minLength={4}
+                  value={editCreds.pin}
+                  onChange={(e) => setEditCreds({ ...editCreds, pin: e.target.value })}
+                  placeholder="4+ dígitos"
+                  className="input-field font-mono-num py-1.5 text-xs"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void saveStaffCreds(editStaffId)}
+                className="btn-primary h-9 px-4 text-xs"
+              >
+                Salvar
+              </button>
+            </div>
+          )}
         </div>
 
         <form onSubmit={addStaff} className="surface-card space-y-3 p-5 lg:col-span-5">

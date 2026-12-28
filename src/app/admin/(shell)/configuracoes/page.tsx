@@ -1,4 +1,5 @@
-import { listAuditLogsAdmin, listStaffUsersAdmin } from "@/server/services/admin.service";
+import { detectDefaultStaffCredentials, listAuditLogsAdmin, listStaffUsersAdmin } from "@/server/services/admin.service";
+import { getNotificationProviderStatus } from "@/server/services/notifications.service";
 import {
   generateDirectPixQr,
   getPaymentGatewayStatus,
@@ -9,11 +10,13 @@ import { SettingsTeamClient } from "@/components/admin/SettingsTeamClient";
 export const dynamic = "force-dynamic";
 
 export default async function AdminSettingsPage() {
-  const [settings, staff, auditLogs] = await Promise.all([
+  const [settings, staff, auditLogs, securityWarnings] = await Promise.all([
     getOrCreateSettings(),
     listStaffUsersAdmin(),
     listAuditLogsAdmin(),
+    detectDefaultStaffCredentials(),
   ]);
+  const notificationStatus = getNotificationProviderStatus();
   const serializedSettings = serializeStoreSettings(settings);
   const gatewayStatus = getPaymentGatewayStatus();
   let initialPixQrDataUrl: string | null = null;
@@ -42,6 +45,8 @@ export default async function AdminSettingsPage() {
       initialAuditLogs={auditLogs}
       gatewayStatus={gatewayStatus}
       initialPixQrDataUrl={initialPixQrDataUrl}
+      securityWarnings={securityWarnings}
+      notificationStatus={notificationStatus}
     />
   );
 }

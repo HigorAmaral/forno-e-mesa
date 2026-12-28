@@ -1,23 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDownCircle, ArrowUpCircle, Boxes, Wallet } from "lucide-react";
-import { formatBRL } from "@/lib/domain";
+import { ArrowDownCircle, ArrowUpCircle, Boxes, Printer, Wallet } from "lucide-react";
+import { formatBRL, summarizeCashMovements } from "@/lib/domain";
 import type { CashSessionDto, IngredientDto, StockMovementDto } from "@/lib/types";
+
+type LossProduct = { id: number; name: string; stockQty: number };
 
 export function InventoryCashClient({
   initialIngredients,
+  initialProducts,
   initialMovements,
   initialOpenCash,
   initialSessions,
 }: {
   initialIngredients: IngredientDto[];
+  initialProducts: LossProduct[];
   initialMovements: StockMovementDto[];
   initialOpenCash: CashSessionDto | null;
   initialSessions: CashSessionDto[];
 }) {
   const [ingredients, setIngredients] = useState(initialIngredients);
   const [movements, setMovements] = useState(initialMovements);
+  const [products, setProducts] = useState(initialProducts);
+  const [target, setTarget] = useState<"ingredient" | "product">("ingredient");
+  const [productId, setProductId] = useState(String(initialProducts[0]?.id ?? ""));
+  const [printSession, setPrintSession] = useState<CashSessionDto | null>(null);
   const [openCash, setOpenCash] = useState<CashSessionDto | null>(initialOpenCash);
   const [sessions, setSessions] = useState<CashSessionDto[]>(initialSessions);
   const [mvDraft, setMvDraft] = useState({ ingredientId: String(initialIngredients[0]?.id ?? ""), type: "ENTRADA", qtyDelta: "5", reason: "Reposição fornecedor" });
@@ -40,6 +48,7 @@ export function InventoryCashClient({
       const j = await invRes.json();
       setIngredients(j.ingredients ?? []);
       setMovements(j.movements ?? []);
+      setProducts(j.products ?? []);
     }
     if (cashRes.ok) {
       const j = await cashRes.json();
@@ -55,7 +64,7 @@ export function InventoryCashClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         kind: "movement",
-        ingredientId: Number(mvDraft.ingredientId),
+        ...(target === "product" ? { productId: Number(productId) } : { ingredientId: Number(mvDraft.ingredientId) }),
         type: mvDraft.type,
         qtyDelta: Number(mvDraft.qtyDelta) || 0,
         reason: mvDraft.reason,
@@ -135,6 +144,14 @@ export function InventoryCashClient({
                 </label>
                 <button
                   type="button"
+                  onClick={() => setPrintSession(openCash)}
+                  className="btn-secondary h-10 px-3 text-xs"
+                  title="Imprimir parcial (X)"
+                >
+                  <Printer className="h-3.5 w-3.5" /> Parcial
+                </button>
+                <button
+                  type="button"
                   onClick={() => runCash({ action: "CLOSE", closingAmount: Number(closingVal) || 0 }, "Turno de caixa fechado!")}
                   className="btn-primary h-10 px-4 text-xs"
                 >
@@ -172,8 +189,10 @@ export function InventoryCashClient({
         )}
 
         {sessions.filter((s) => s.status === "FECHADO").length > 0 && (
-          <div className="border-t border-[var(--border-warm)] pt-3 text-xs text-[var(--text-secondary)]">
-            Último fechamento: esperado <strong>{formatBRL(sessions.find((s) => s.status === "FECHADO")?.expectedAmount ?? 0)}</strong> · contado <strong>{formatBRL(sessions.find((s) => s.status === "FECHADO")?.closingAmount ?? 0)}</strong> · diferença <strong>{formatBRL(sessions.find((s) => s.status === "FECHADO")?.difference ?? 0)}</strong>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-warm)] pt-3 text-xs text-[var(--text-secondary)]">
+            <button type="button" onClick={() => setPrintSession(sessions.find((s) => s.status === "FECHADO") ?? null)} className="btn-secondary order-2 h-8 px-3 text-[11px]"><Printer className="h-3.5 w-3.5" /> Imprimir último fechamento</button>
+            <span>
+            Último fechamento: esperado <strong>{formatBRL(sessions.find((s) => s.status === "FECHADO")?.expectedAmount ?? 0)}</strong> · contado <strong>{formatBRL(sessions.find((s) => s.status === "FECHADO")?.closingAmount ?? 0)}</strong> · diferença <strong>{formatBRL(sessions.find((s) => s.status === "FECHADO")?.difference ?? 0)}</strong></span>
           </div>
         )}
       </section>
@@ -216,9 +235,19 @@ export function InventoryCashClient({
         <div className="space-y-4 lg:col-span-5">
           <form onSubmit={submitMovement} className="surface-card space-y-3 p-5">
             <h3 className="font-display text-lg font-bold">Lançar Movimentação</h3>
-            <select value={mvDraft.ingredientId} onChange={(e) => setMvDraft({ ...mvDraft, ingredientId: e.target.value })} className="input-field py-2 text-xs">
-              {ingredients.map((i) => (<option key={i.id} value={i.id}>{i.name} ({i.unit})</option>))}
-            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setTarget("ingredient")} className={`h-8 rounded-lg text-[11px] font-bold ${target === "ingredient" ? "btn-primary" : "btn-secondary"}`}>Insumo</button>
+              <button type="button" onClick={() => setTarget("product")} className={`h-8 rounded-lg text-[11px] font-bold ${target === "product" ? "btn-primary" : "btn-secondary"}`}>Produto pronto (sobras)</button>
+            </div>
+            {target === "ingredient" ? (
+              <select value={mvDraft.ingredientId} onChange={(e) => setMvDraft({ ...mvDraft, ingredientId: e.target.value })} className="input-field py-2 text-xs">
+                {ingredients.map((i) => (<option key={i.id} value={i.id}>{i.name} ({i.unit})</option>))}
+              </select>
+            ) : (
+              <select value={productId} onChange={(e) => setProductId(e.target.value)} className="input-field py-2 text-xs">
+                {products.map((p) => (<option key={p.id} value={p.id}>{p.name} (estoque {p.stockQty})</option>))}
+              </select>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <select value={mvDraft.type} onChange={(e) => setMvDraft({ ...mvDraft, type: e.target.value })} className="input-field py-2 text-xs">
                 <option value="ENTRADA">Entrada (+)</option>
@@ -248,6 +277,56 @@ export function InventoryCashClient({
           </div>
         </div>
       </div>
+
+      {printSession && <CashCloseModal session={printSession} onClose={() => setPrintSession(null)} />}
     </div>
+  );
+}
+
+function CashCloseModal({ session, onClose }: { session: CashSessionDto; onClose: () => void }) {
+  const totals = summarizeCashMovements(session.movements);
+  const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR") : "—");
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="animate-modal flex max-h-[92vh] w-full max-w-sm flex-col rounded-2xl bg-white shadow-xl">
+        <div id="print-receipt-area" className="flex-1 overflow-y-auto p-5 font-mono text-[12px] leading-5 text-black">
+          <p className="text-center text-sm font-bold">FORNO &amp; MESA</p>
+          <p className="text-center font-bold">{session.status === "ABERTO" ? "PARCIAL DE CAIXA (X)" : "FECHAMENTO DE CAIXA (Z)"}</p>
+          <p className="text-center">Turno #{session.id}</p>
+          <hr className="my-2 border-dashed border-black" />
+          <p>Aberto por: {session.openedBy}</p>
+          <p>Abertura: {fmt(session.openedAt)}</p>
+          {session.closedAt && <p>Fechado por: {session.closedBy}</p>}
+          {session.closedAt && <p>Fechamento: {fmt(session.closedAt)}</p>}
+          <hr className="my-2 border-dashed border-black" />
+          <Row l="Fundo inicial" v={formatBRL(session.openingAmount)} />
+          {Object.entries(totals.byMethod).map(([m, v]) => (<Row key={m} l={`Vendas ${m}`} v={formatBRL(v)} />))}
+          <Row l="Total vendas" v={formatBRL(totals.salesTotal)} bold />
+          <Row l="Suprimentos (+)" v={formatBRL(totals.suprimentos)} />
+          <Row l="Sangrias (-)" v={formatBRL(totals.sangrias)} />
+          <hr className="my-2 border-dashed border-black" />
+          <Row l="Esperado em gaveta" v={formatBRL(session.expectedAmount)} bold />
+          {session.closingAmount !== null && <Row l="Contado" v={formatBRL(session.closingAmount)} />}
+          {session.difference !== null && <Row l={session.difference < 0 ? "QUEBRA" : session.difference > 0 ? "SOBRA" : "Diferença"} v={formatBRL(session.difference)} bold />}
+          {session.notes && <p className="mt-2">Obs: {session.notes}</p>}
+          <hr className="my-2 border-dashed border-black" />
+          <p className="mt-6 text-center">______________________________</p>
+          <p className="text-center">Assinatura do responsável</p>
+        </div>
+        <div className="flex gap-2 border-t p-3">
+          <button type="button" onClick={onClose} className="btn-secondary h-10 flex-1 text-xs">Fechar</button>
+          <button type="button" onClick={() => window.print()} className="btn-primary h-10 flex-1 text-xs"><Printer className="h-4 w-4" /> Imprimir 80mm</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Row({ l, v, bold }: { l: string; v: string; bold?: boolean }) {
+  return (
+    <p className={`flex justify-between gap-2 ${bold ? "font-bold" : ""}`}>
+      <span>{l}</span>
+      <span>{v}</span>
+    </p>
   );
 }

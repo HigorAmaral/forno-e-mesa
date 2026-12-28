@@ -242,6 +242,38 @@ export function OrdersManagerClient({
     await refresh();
   }
 
+  async function copyCourierLink(courierId: number, regenerate: boolean) {
+    const res = await fetch("/api/admin/delivery/couriers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "PORTAL_LINK", courierId, regenerate }),
+    });
+    if (!res.ok) return;
+    const j = await res.json();
+    const url = `${window.location.origin}${j.path}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      window.alert(`Link do motoboy copiado${regenerate ? " (o link anterior foi invalidado)" : ""}:\n${url}`);
+    } catch {
+      window.prompt("Copie o link do motoboy:", url);
+    }
+  }
+
+  async function emitNfce(orderId: number) {
+    const res = await fetch("/api/admin/orders/fiscal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId }),
+    });
+    const j = (await res.json().catch(() => ({}))) as { ok?: boolean; number?: string; error?: string };
+    if (res.ok && j.ok) {
+      window.alert(`NFC-e emitida com sucesso! Número: ${j.number ?? "OK"}`);
+      await refresh();
+    } else {
+      window.alert(j.error ?? "Não foi possível emitir a NFC-e.");
+    }
+  }
+
   async function addCourier(e: React.FormEvent) {
     e.preventDefault();
     const res = await fetch("/api/admin/delivery/couriers", {
@@ -591,6 +623,16 @@ export function OrdersManagerClient({
                         <button type="button" onClick={() => setReceiptOrder(o)} className="btn-secondary h-7 px-2 text-[11px]">
                           <Printer className="h-3 w-3" /> Cupom
                         </button>
+                        {o.paymentStatus === "PAGO" && o.fiscalStatus !== "EMITIDA" && (
+                          <button type="button" onClick={() => void emitNfce(o.id)} className="btn-secondary h-7 px-2 text-[11px]">
+                            NFC-e
+                          </button>
+                        )}
+                        {o.fiscalStatus === "EMITIDA" && (
+                          <span className="badge bg-[var(--accent-success-soft)] text-[var(--accent-success)] text-[10px]">
+                            NFC-e {o.fiscalNumber ?? "OK"}
+                          </span>
+                        )}
                         {o.status !== "CANCELADO" && canManageConfig && (
                           <button
                             type="button"
@@ -683,6 +725,7 @@ export function OrdersManagerClient({
                   <th>Telefone</th>
                   <th>Veículo</th>
                   <th>Taxa Padrão</th>
+                  {canManageConfig && <th>App do motoboy</th>}
                 </tr>
               </thead>
               <tbody>
@@ -692,6 +735,12 @@ export function OrdersManagerClient({
                     <td className="font-mono-num">{c.phone}</td>
                     <td>{c.vehicle}{c.plate ? ` · ${c.plate}` : ""}</td>
                     <td className="font-mono-num">{formatBRL(c.defaultFee)}</td>
+                    {canManageConfig && (
+                      <td className="space-x-1 whitespace-nowrap">
+                        <button type="button" onClick={() => copyCourierLink(c.id, false)} className="btn-secondary h-7 px-2 text-[11px]">Copiar link</button>
+                        <button type="button" onClick={() => copyCourierLink(c.id, true)} className="btn-secondary h-7 px-2 text-[11px]" title="Invalida o link anterior">Novo link</button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -811,6 +860,7 @@ export function OrdersManagerClient({
         storeName={storeSettings.storeName}
         storeAddress={storeSettings.address}
         storePhone={storeSettings.phone}
+        printBridgeUrl={storeSettings.printBridgeUrl}
         onClose={() => setReceiptOrder(null)}
       />
     </div>

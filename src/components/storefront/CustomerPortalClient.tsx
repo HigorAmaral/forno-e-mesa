@@ -278,6 +278,7 @@ export function CustomerPortalClient({
   const [recoverEmail, setRecoverEmail] = useState("");
   const [recoverMaskedEmail, setRecoverMaskedEmail] = useState("");
   const [recoverGeneratedCode, setRecoverGeneratedCode] = useState("");
+  const [recoverDelivered, setRecoverDelivered] = useState(false);
   const [recoverCodeInput, setRecoverCodeInput] = useState("");
   const [recoverNewPwd, setRecoverNewPwd] = useState("");
   const [recoverConfirmPwd, setRecoverConfirmPwd] = useState("");
@@ -538,6 +539,7 @@ export function CustomerPortalClient({
         return;
       }
       setRecoverMaskedEmail(json.maskedEmail ?? "");
+      setRecoverDelivered(Boolean(json.delivered));
       setRecoverGeneratedCode(json.verificationCode ?? "");
       setRecoverCodeInput("");
       setRecoverStep(2);
@@ -1374,26 +1376,37 @@ export function CustomerPortalClient({
 
               {authMode === "recover" && recoverStep === 2 && (
                 <form onSubmit={handleResetPassword} className="space-y-4">
-                  <div className="space-y-2 rounded-lg border border-[var(--accent-warning)]/30 bg-[var(--accent-warning-soft)] p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[var(--accent-warning)]">
-                        Código de verificação (válido por 10 min)
+                  {recoverDelivered || !recoverGeneratedCode ? (
+                    <div className="space-y-1.5 rounded-lg border border-[var(--accent-success)]/30 bg-[var(--accent-success-soft)] p-3.5 text-xs text-[var(--text-secondary)]">
+                      <p className="font-semibold text-[var(--accent-success)]">
+                        Código enviado com sucesso! (válido por 10 min)
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setRecoverCodeInput(recoverGeneratedCode)}
-                        className="rounded border border-[var(--accent-warning)]/40 bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                      >
-                        Usar código
-                      </button>
+                      <p>
+                        Enviamos um código de 6 dígitos para <strong>{recoverMaskedEmail}</strong> (e/ou seu WhatsApp cadastrado). Digite-o abaixo para criar sua nova senha.
+                      </p>
                     </div>
-                    <p className="font-mono-num text-center text-2xl font-bold tracking-[0.25em] text-[var(--text-primary)]">
-                      {recoverGeneratedCode}
-                    </p>
-                    <p className="text-[11px] text-[var(--text-secondary)]">
-                      Confirmação vinculada ao e-mail <strong>{recoverMaskedEmail}</strong>. Sem servidor SMTP externo ativo, exibimos o código diretamente nesta etapa segura.
-                    </p>
-                  </div>
+                  ) : (
+                    <div className="space-y-2 rounded-lg border border-[var(--accent-warning)]/30 bg-[var(--accent-warning-soft)] p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-[var(--accent-warning)]">
+                          Código de verificação (válido por 10 min)
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setRecoverCodeInput(recoverGeneratedCode)}
+                          className="rounded border border-[var(--accent-warning)]/40 bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                        >
+                          Usar código
+                        </button>
+                      </div>
+                      <p className="font-mono-num text-center text-2xl font-bold tracking-[0.25em] text-[var(--text-primary)]">
+                        {recoverGeneratedCode}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        Confirmação vinculada ao e-mail <strong>{recoverMaskedEmail}</strong>. Sem servidor de e-mail/WhatsApp externo ativo, exibimos o código diretamente nesta etapa segura.
+                      </p>
+                    </div>
+                  )}
 
                   <label className="field-label">
                     Código de verificação (6 dígitos) *

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/server/db/prisma";
 import { CourierSchema } from "@/lib/schemas";
 import { recordAuditLog, requireOperatorSession } from "@/server/auth/session";
+import { ensureCourierPortalToken } from "@/server/services/courier-portal.service";
 import { getCourierSettlements, listCouriers, settleCourierOrders } from "@/server/services/delivery.service";
 import { serializeCourier } from "@/server/services/serializers";
 
@@ -19,6 +20,14 @@ export async function POST(request: Request) {
   if (auth.error) return auth.error;
   try {
     const body = await request.json();
+    if (body.action === "PORTAL_LINK") {
+      const courierId = Number(body.courierId);
+      if (!Number.isInteger(courierId) || courierId <= 0) {
+        return NextResponse.json({ error: "ID do entregador inválido." }, { status: 400 });
+      }
+      const token = await ensureCourierPortalToken(courierId, Boolean(body.regenerate));
+      return NextResponse.json({ path: `/entregador/${token}` });
+    }
     if (body.action === "SETTLE") {
       const courierId = Number(body.courierId);
       if (!Number.isInteger(courierId) || courierId <= 0) {

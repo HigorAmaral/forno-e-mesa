@@ -71,6 +71,17 @@ export function MenuEditorClient({
   async function handleImagePick(file: File | undefined) {
     if (!file) return;
     try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const up = await fetch("/api/admin/uploads", { method: "POST", body: fd });
+      if (up.ok) {
+        const j = (await up.json()) as { url?: string };
+        if (j.url) {
+          setNewProd((p) => ({ ...p, imageUrl: j.url! }));
+          flash("Foto enviada para o storage externo.");
+          return;
+        }
+      }
       const dataUrl = await compressImageFileToDataUrl(file);
       setNewProd((p) => ({ ...p, imageUrl: dataUrl }));
       flash("Foto comprimida e pronta para salvar.");

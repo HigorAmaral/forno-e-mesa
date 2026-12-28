@@ -3,6 +3,8 @@ import { ensureSeeded } from "../db/seed.ts";
 import {
   calculateProductRecipeCost,
   computeFinancialDre,
+  computeAbcCurve,
+  comparePeriods,
   roundMoney,
 } from "../../lib/domain/index.ts";
 import { getCourierSettlements } from "./delivery.service.ts";
@@ -111,7 +113,8 @@ export async function performCashAction(
 
 export async function getFinanceOverview() {
   await ensureSeeded();
-  const [settings, orders, products, cakes, entries, courierSettlements] = await Promise.all([
+  const lossSince = new Date(Date.now() - 30 * 86400000);
+  const [settings, orders, products, cakes, entries, courierSettlements, lossRows] = await Promise.all([
     getOrCreateSettings(),
     prisma.order.findMany({
       include: { items: true },
@@ -127,6 +130,11 @@ export async function getFinanceOverview() {
       take: 150,
     }),
     getCourierSettlements(),
+    prisma.stockMovement.findMany({
+      where: { type: "PERDA", createdAt: { gte: lossSince } },
+      include: { ingredient: { select: { name: true, costPerUnit: true } }, product: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
 
   const productCostById = new Map<number, number>();
@@ -190,8 +198,58 @@ export async function getFinanceOverview() {
     })
     .sort((a, b) => b.marginPct - a.marginPct);
 
+  // ---- Curva ABC (últimos 30 dias, pedidos não cancelados) ----
+  const nameById = new Map(products.map((p) => [p.id, p.name] as const));
+  const now = Date.now();
+  const DAY = 86400000;
+  const abcAcc = new Map<number, { qty: number; revenue: number }>();
+  const revenueIn = (fromDays: number, toDays: number) =>
+    orders
+      .filter((o) => o.status !== "CANCELADO" && now - o.createdAt.getTime() >= fromDays * DAY && now - o.createdAt.getTime() < toDays * DAY)
+      .reduce((s, o) => s + toNum(o.total), 0);
+  for (const o of orders) {
+    if (o.status === "CANCELADO" || now - o.createdAt.getTime() > 30 * DAY) continue;
+    for (const it of o.items) {
+      if (it.productId === null) continue;
+      const cur = abcAcc.get(it.productId) ?? { qty: 0, revenue: 0 };
+      cur.qty += toNum(it.qty);
+      cur.revenue += toNum(it.totalPrice);
+      abcAcc.set(it.productId, cur);
+    }
+  }
+  const abc = computeAbcCurve(
+    [...abcAcc.entries()].map(([id, v]) => ({
+      id,
+      name: nameById.get(id) ?? `Produto #${id}`,
+      qty: v.qty,
+      revenue: v.revenue,
+      cost: productCostById.get(id) ?? 0,
+    })),
+  );
+  const comparison = {
+    week: comparePeriods(revenueIn(0, 7), revenueIn(7, 14)),
+    month: comparePeriods(revenueIn(0, 30), revenueIn(30, 60)),
+  };
+  const losses = lossRows.map((m) => {
+    const qty = Math.abs(toNum(m.qtyDelta));
+    const unit = m.unitCost ? toNum(m.unitCost) : m.ingredient ? toNum(m.ingredient.costPerUnit) : (m.productId !== null ? productCostById.get(m.productId) ?? 0 : 0);
+    return {
+      id: m.id,
+      name: m.ingredient?.name ?? m.product?.name ?? "—",
+      qty,
+      cost: roundMoney(qty * unit),
+      reason: m.reason,
+      createdAt: m.createdAt.toISOString(),
+    };
+  });
+  const lossesTotal = roundMoney(losses.reduce((s, l) => s + l.cost, 0));
+
   return {
     dre,
+    abc,
+    comparison,
+    losses,
+    lossesTotal,
     entries: entries.map(serializeFinancialEntry),
     courierSettlements,
     menuEngineering,

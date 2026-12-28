@@ -176,7 +176,7 @@ function AdminShellInner({
       setLiveConnected(true);
       try {
         const data = JSON.parse(ev.data) as { type: string; summary?: string };
-        if (data.type === "order.created" || data.type === "table.updated" || data.type === "reservation.created") {
+        if (data.type === "order.created" || data.type === "table.updated") {
           if (soundEnabled) playBeep();
           if (data.summary) {
             setLiveToast(data.summary);

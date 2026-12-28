@@ -6,14 +6,16 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Copy,
   MessageCircle,
+  QrCode,
   Store,
   Truck,
 } from "lucide-react";
 import { StorefrontShell } from "./StorefrontShell";
 import { ProductPhoto } from "@/components/ui/ProductPhoto";
 import { buildWhatsAppLink, formatBRL, formatPhoneBR, roundMoney } from "@/lib/domain";
-import type { StoreSettingsDto } from "@/lib/types";
+import type { PixQrPayloadDto, StoreSettingsDto } from "@/lib/types";
 
 export interface SelectableDateOption {
   iso: string;
@@ -142,6 +144,7 @@ interface ConfirmationSnapshot {
   depositPrice: number;
   customerName: string;
   customerPhone: string;
+  depositPix: PixQrPayloadDto | null;
 }
 
 export function CakeOrdersClient({
@@ -168,6 +171,7 @@ export function CakeOrdersClient({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<ConfirmationSnapshot | null>(null);
+  const [copiedPix, setCopiedPix] = useState(false);
 
   const selectedModel = useMemo(
     () => CAKE_MODELS.find((m) => m.id === modelId) ?? CAKE_MODELS[0],
@@ -282,15 +286,23 @@ export function CakeOrdersClient({
           : deliveryDate,
         slot: deliverySlot,
         totalPrice,
-        depositPrice,
+        depositPrice: json.depositAmount ?? depositPrice,
         customerName: trimmedName,
         customerPhone: trimmedPhone,
+        depositPix: (json.depositPix as PixQrPayloadDto | null) ?? null,
       });
     } catch {
       setError("Erro de conexão. Tente novamente.");
     } finally {
       setBusy(false);
     }
+  }
+
+  function copyDepositPix() {
+    if (!confirmed?.depositPix?.pixPayload) return;
+    void navigator.clipboard?.writeText(confirmed.depositPix.pixPayload);
+    setCopiedPix(true);
+    setTimeout(() => setCopiedPix(false), 2600);
   }
 
   const waUrl = confirmed
@@ -307,7 +319,10 @@ export function CakeOrdersClient({
           `• Data/Hora: ${confirmed.dateLabel} às ${confirmed.slot}`,
           `• Total estimado: ${formatBRL(confirmed.totalPrice)} (sinal 50%: ${formatBRL(confirmed.depositPrice)})`,
           `• Cliente: ${confirmed.customerName} (${confirmed.customerPhone})`,
-        ].join("\n"),
+          confirmed.depositPix ? "Estou enviando o comprovante do PIX de sinal." : null,
+        ]
+          .filter(Boolean)
+          .join("\n"),
       )
     : null;
 
@@ -336,9 +351,54 @@ export function CakeOrdersClient({
                 Encomenda Registrada!
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
-                Clique abaixo para enviar o resumo direto no nosso WhatsApp e confirmar o sinal de 50%.
+                Pague o sinal de 50% via PIX abaixo e envie o comprovante no WhatsApp para confirmarmos a produção.
               </p>
             </div>
+
+            {confirmed.depositPix && (
+              <div className="space-y-3 rounded-xl border border-[var(--accent-primary)]/25 bg-[var(--accent-primary-soft)]/35 p-4 text-left">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <QrCode className="h-4 w-4 text-[var(--accent-primary)]" />
+                    <p className="text-xs font-bold text-[var(--text-primary)]">
+                      QR Code PIX do Sinal (50%)
+                    </p>
+                  </div>
+                  <span className="font-mono-num text-sm font-bold text-[var(--accent-primary)]">
+                    {formatBRL(confirmed.depositPrice)}
+                  </span>
+                </div>
+
+                <div className="flex flex-col items-center gap-3 sm:flex-row">
+                  {confirmed.depositPix.qrDataUrl && (
+                    <div className="shrink-0 rounded-lg border border-[var(--border-warm)] bg-white p-2.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={confirmed.depositPix.qrDataUrl}
+                        alt={`QR Code PIX sinal ${confirmed.code}`}
+                        className="h-36 w-36"
+                      />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Recebedor: <strong className="text-[var(--text-primary)]">{confirmed.depositPix.merchantName}</strong>
+                    </p>
+                    <div className="font-mono break-all rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] p-2 text-[10px] text-[var(--text-secondary)]">
+                      {confirmed.depositPix.pixPayload}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={copyDepositPix}
+                      className="btn-primary h-9 w-full px-3 text-xs"
+                    >
+                      {copiedPix ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedPix ? "PIX do sinal copiado!" : "Copiar PIX do sinal"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-elevated)]/60 p-4 text-left text-xs">
               <div className="flex justify-between gap-2">
@@ -388,7 +448,7 @@ export function CakeOrdersClient({
                   className="btn-primary h-10 flex-1 px-4 text-xs"
                 >
                   <MessageCircle className="h-4 w-4" />
-                  Enviar confirmação no WhatsApp
+                  Enviar comprovante no WhatsApp
                 </a>
               )}
               <button

@@ -1,7 +1,7 @@
-import QRCode from "qrcode";
 import Link from "next/link";
 import { trackOrderPublic } from "@/server/services/order.service";
 import { getOrCreateSettings, serializeStoreSettings } from "@/server/services/serializers";
+import { generateQrDataUrl } from "@/server/services/payment.service";
 import { OrderTrackerClient } from "@/components/storefront/OrderTrackerClient";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +11,12 @@ export default async function OrderTrackingPage({
   searchParams,
 }: {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ t?: string }>;
+  searchParams: Promise<{ t?: string; payment?: string }>;
 }) {
   const { code } = await params;
-  const { t } = await searchParams;
+  const { t, payment } = await searchParams;
   const token = t?.trim() ?? "";
+  const paymentReturnStatus = payment?.trim() || null;
 
   const order = token ? await trackOrderPublic(code, token) : null;
   if (!order) {
@@ -33,16 +34,8 @@ export default async function OrderTrackingPage({
   }
 
   let pixQrDataUrl: string | null = null;
-  if (order.pixPayload && order.paymentMethod === "PIX" && order.paymentStatus !== "PAGO") {
-    try {
-      pixQrDataUrl = await QRCode.toDataURL(order.pixPayload, {
-        width: 260,
-        margin: 2,
-        color: { dark: "#1C1613", light: "#FFFFFF" },
-      });
-    } catch {
-      pixQrDataUrl = null;
-    }
+  if (order.pixPayload && order.paymentStatus !== "PAGO") {
+    pixQrDataUrl = await generateQrDataUrl(order.pixPayload);
   }
 
   const storeSettings = serializeStoreSettings(await getOrCreateSettings());
@@ -53,6 +46,7 @@ export default async function OrderTrackingPage({
       token={token}
       pixQrDataUrl={pixQrDataUrl}
       storeSettings={storeSettings}
+      paymentReturnStatus={paymentReturnStatus}
     />
   );
 }

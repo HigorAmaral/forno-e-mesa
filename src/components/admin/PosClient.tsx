@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Minus, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { Check, Copy, Minus, Plus, QrCode, Search, ShoppingCart, Trash2, X } from "lucide-react";
 import { calculateCashChange, calculateOrderTotals, formatBRL, roundMoney } from "@/lib/domain";
 import { ProductPhoto } from "@/components/ui/ProductPhoto";
 import { ReceiptPrintModal } from "@/components/ui/ReceiptPrintModal";
@@ -11,6 +11,7 @@ import type {
   CustomerProfileDto,
   DiningTableDto,
   OrderDto,
+  PixQrPayloadDto,
   ProductDto,
   SelectedModifierSnapshot,
   StoreSettingsDto,
@@ -53,6 +54,9 @@ export function PosClient({
   const [receivedCash, setReceivedCash] = useState("");
   const [customizing, setCustomizing] = useState<ProductDto | null>(null);
   const [receiptOrder, setReceiptOrder] = useState<OrderDto | null>(null);
+  const [pixModal, setPixModal] = useState<PixQrPayloadDto | null>(null);
+  const [pixBusy, setPixBusy] = useState(false);
+  const [copiedPix, setCopiedPix] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -155,6 +159,7 @@ export function PosClient({
       setDiscount("0");
       setRedeemPoints(false);
       setReceivedCash("");
+      setPixModal(null);
       setSplitParts([
         { method: "PIX", amount: "" },
         { method: "DINHEIRO", amount: "" },
@@ -164,6 +169,38 @@ export function PosClient({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function showPixQr() {
+    if (cart.length === 0 || totals.total <= 0) return;
+    setPixBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/payments/pix-qr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: totals.total,
+          txid: `PDV${Date.now().toString().slice(-6)}`,
+          description: `PDV ${storeSettings.storeName}`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFeedback({ ok: false, text: json.error ?? "Erro ao gerar QR PIX." });
+        return;
+      }
+      setPixModal(json as PixQrPayloadDto);
+    } finally {
+      setPixBusy(false);
+    }
+  }
+
+  function copyPix() {
+    if (!pixModal?.pixPayload) return;
+    void navigator.clipboard?.writeText(pixModal.pixPayload);
+    setCopiedPix(true);
+    setTimeout(() => setCopiedPix(false), 2500);
   }
 
   return (
@@ -468,6 +505,18 @@ export function PosClient({
           </div>
         </div>
 
+        {paymentMethod === "PIX" && cart.length > 0 && (
+          <button
+            type="button"
+            disabled={pixBusy || busy}
+            onClick={showPixQr}
+            className="btn-secondary h-10 w-full text-xs"
+          >
+            <QrCode className="h-4 w-4 text-[var(--accent-primary)]" />
+            {pixBusy ? "Gerando QR PIX..." : `Mostrar QR PIX · ${formatBRL(totals.total)}`}
+          </button>
+        )}
+
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -487,6 +536,70 @@ export function PosClient({
           </button>
         </div>
       </aside>
+
+      {pixModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          onClick={() => setPixModal(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="QR Code PIX no balcão"
+            className="surface-card animate-modal w-full max-w-sm space-y-4 p-5 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between text-left">
+              <div>
+                <h3 className="text-base font-bold">Cobrança PIX no Balcão</h3>
+                <p className="text-xs text-[var(--text-muted)]">{pixModal.merchantName}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPixModal(null)}
+                aria-label="Fechar"
+                className="btn-secondary h-8 w-8 p-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="font-mono-num text-2xl font-bold text-[var(--accent-primary)]">
+              {formatBRL(pixModal.amount)}
+            </p>
+
+            {pixModal.qrDataUrl && (
+              <div className="mx-auto w-fit rounded-xl border border-[var(--border-warm)] bg-white p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={pixModal.qrDataUrl}
+                  alt="QR Code PIX Balcão"
+                  className="h-52 w-52"
+                />
+              </div>
+            )}
+
+            <div className="font-mono break-all rounded-lg border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-2 text-[10px] text-[var(--text-secondary)]">
+              {pixModal.pixPayload}
+            </div>
+
+            <div className="space-y-2">
+              <button type="button" onClick={copyPix} className="btn-secondary h-9 w-full text-xs">
+                {copiedPix ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedPix ? "Copiado!" : "Copiar PIX Copia e Cola"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => finalizeSale(true)}
+                className="btn-primary h-10 w-full text-xs"
+              >
+                {busy ? "Finalizando..." : "Recebido — Concluir Venda"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ProductCustomizerModal
         key={customizing?.id ?? "none"}

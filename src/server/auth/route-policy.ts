@@ -74,6 +74,8 @@ export function resolveRoutePolicy(
       /^\/api\/cep\/[^/]+$/.test(pathname) ||
       (pathname === "/api/orders" && method === "POST") ||
       (pathname === "/api/orders/track" && method === "GET") ||
+      (pathname === "/api/payments/sync" && method === "POST") ||
+      pathname === "/api/webhooks/mercadopago" ||
       (pathname === "/api/reviews" && method === "POST") ||
       (pathname === "/api/reservations/public" && method === "POST") ||
       (pathname === "/api/cakes/public" && method === "POST") ||
@@ -89,6 +91,14 @@ export function resolveRoutePolicy(
     // SSE admin stream
     if (pathname === "/api/events/stream") {
       return { access: "operator", allowedRoles: ALL_STAFF_ROLES, isApi: true };
+    }
+
+    // Admin payment routes
+    if (pathname === "/api/admin/payments/pix-qr") {
+      return { access: "operator", allowedRoles: SALAO_ROLES, isApi: true };
+    }
+    if (pathname === "/api/admin/payments/test-gateway") {
+      return { access: "operator", allowedRoles: ADMIN_GERENTE, isApi: true };
     }
 
     // Admin APIs (strict RBAC)
@@ -146,10 +156,23 @@ export function resolveRoutePolicy(
       };
     }
 
-    if (pathname.startsWith("/api/admin/batches") || pathname.startsWith("/api/admin/cakes")) {
+    if (pathname.startsWith("/api/admin/batches")) {
       return {
         access: "operator",
         allowedRoles: method === "GET" ? ORDERS_OPS_ROLES : KITCHEN_ROLES,
+        isApi: true,
+      };
+    }
+
+    if (pathname.startsWith("/api/admin/cakes")) {
+      return {
+        access: "operator",
+        allowedRoles:
+          method === "GET"
+            ? ORDERS_OPS_ROLES
+            : method === "PATCH"
+              ? ["ADMIN", "GERENTE", "CAIXA", "COZINHA"]
+              : KITCHEN_ROLES,
         isApi: true,
       };
     }

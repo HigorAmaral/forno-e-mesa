@@ -46,7 +46,7 @@ export function StorefrontShell({
       <header className="sticky top-0 z-30 border-b border-[var(--border-warm)] bg-[var(--bg-surface)]">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link href="/" className="shrink-0">
-            <BrandLogo storeName={storeSettings.storeName} compact />
+            <BrandLogo storeName={storeSettings.storeName} logoUrl={storeSettings.logoUrl} compact />
           </Link>
 
           <nav aria-label="Navegação principal" className="hidden h-full items-center gap-1 md:flex">
@@ -106,7 +106,7 @@ export function StorefrontShell({
       <footer className={`border-t border-[var(--border-warm)] bg-[var(--bg-surface)] md:pb-8 ${count > 0 ? "pb-32" : "pb-20"}`}>
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-7 sm:grid-cols-3 sm:px-6">
           <div className="space-y-1.5">
-            <BrandLogo storeName={storeSettings.storeName} compact />
+            <BrandLogo storeName={storeSettings.storeName} logoUrl={storeSettings.logoUrl} compact />
             <p className="text-xs text-[var(--text-secondary)]">{storeSettings.slogan}</p>
           </div>
           <div className="space-y-1.5 text-xs text-[var(--text-secondary)]">

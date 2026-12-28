@@ -11,6 +11,7 @@ import {
   serializeReview,
   serializeStoreSettings,
 } from "./serializers.ts";
+import { getPaymentGatewayStatus } from "./payment.service.ts";
 
 export async function getPublicStorefront(): Promise<StorefrontPublicPayload> {
   await ensureSeeded();
@@ -74,6 +75,7 @@ export async function getPublicStorefront(): Promise<StorefrontPublicPayload> {
 
   return {
     storeSettings,
+    paymentGateway: getPaymentGatewayStatus(),
     openStatus,
     categories: categories.map(serializeCategory),
     zones: zones.map(serializeDeliveryZone),

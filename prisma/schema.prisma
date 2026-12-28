@@ -265,6 +265,12 @@ model Order {
   status                  String             @default("ABERTO") // AGUARDANDO_CONFIRMACAO | ABERTO | EM_PREPARO | PRONTO | ENTREGUE | CANCELADO
   paymentStatus           String             @default("PENDENTE") // PENDENTE | PAGO | PARCIAL | ESTORNADO
   paymentMethod           String?            // DINHEIRO | PIX | CREDITO | DEBITO | VALE_REFEICAO | MISTO
+  paymentTiming           String             @default("ON_DELIVERY") // ONLINE | ON_DELIVERY
+  gatewayProvider         String?            // PIX_DIRECT | MERCADO_PAGO
+  gatewayPaymentId        String?
+  gatewayCheckoutUrl      String?
+  gatewayStatus           String?            // pending | approved | in_process | rejected | cancelled | refunded
+  pixExpiresAt            DateTime?
   splitPaymentsJson       String?
   pixPayload              String?
   subtotal                Decimal            @default(0) @db.Decimal(10, 2)
@@ -320,6 +326,7 @@ model Order {
   @@index([channel])
   @@index([tableId])
   @@index([customerId])
+  @@index([gatewayPaymentId])
   @@index([courierId, courierPaid])
   @@index([deliveryStatus])
   @@index([createdAt])

@@ -239,6 +239,12 @@ export interface OrderDto {
   status: string;
   paymentStatus: string;
   paymentMethod: string | null;
+  paymentTiming: string;
+  gatewayProvider: string | null;
+  gatewayPaymentId: string | null;
+  gatewayCheckoutUrl: string | null;
+  gatewayStatus: string | null;
+  pixExpiresAt: string | null;
   splitPayments: SplitPaymentPart[];
   pixPayload: string | null;
   subtotal: number;
@@ -474,8 +480,27 @@ export interface CourierSettlementSummary {
   orderIds: number[];
 }
 
+export type PaymentTiming = "ONLINE" | "ON_DELIVERY";
+
+export interface PaymentGatewayStatusDto {
+  provider: "MERCADO_PAGO" | "PIX_DIRECT";
+  configured: boolean;
+  mode: "PRODUCTION" | "SANDBOX" | "DIRECT_ONLY";
+  onlineCardEnabled: boolean;
+  webhookSecretConfigured: boolean;
+}
+
+export interface PixQrPayloadDto {
+  pixPayload: string;
+  qrDataUrl: string | null;
+  merchantName: string;
+  pixKey: string;
+  amount: number;
+}
+
 export interface StorefrontPublicPayload {
   storeSettings: StoreSettingsDto;
+  paymentGateway?: PaymentGatewayStatusDto;
   openStatus: {
     isOpen: boolean;
     reason: "OPEN" | "MANUAL_PAUSE" | "OUTSIDE_HOURS";

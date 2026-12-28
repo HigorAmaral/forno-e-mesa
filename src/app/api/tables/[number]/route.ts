@@ -3,6 +3,7 @@ import { TableActionSchema } from "@/lib/schemas";
 import { safeEqualString } from "@/server/auth/crypto";
 import { getServerOperatorSession } from "@/server/auth/session";
 import { getTableByNumberPublic, updateTableAction } from "@/server/services/table.service";
+import { generateDirectPixQr } from "@/server/services/payment.service";
 import { prisma } from "@/server/db/prisma";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,22 @@ export async function GET(
   if (!table) {
     return NextResponse.json({ error: "QR Code inválido ou mesa não encontrada." }, { status: 403 });
   }
-  return NextResponse.json({ table });
+
+  const openOrder = table.activeOrders?.[0] ?? null;
+  let pixPayment = null;
+  if (openOrder && openOrder.total > 0 && openOrder.paymentStatus !== "PAGO") {
+    try {
+      pixPayment = await generateDirectPixQr({
+        amount: openOrder.total,
+        txid: openOrder.code,
+        description: `Mesa ${table.number} ${openOrder.code}`,
+      });
+    } catch {
+      pixPayment = null;
+    }
+  }
+
+  return NextResponse.json({ table, pixPayment });
 }
 
 export async function PATCH(

@@ -51,6 +51,7 @@ export const CreateOrderSchema = z.object({
   notes: z.string().max(500).optional(),
   scheduledFor: z.string().max(40).optional(),
   payNow: z.boolean().optional(),
+  paymentTiming: z.enum(["ONLINE", "ON_DELIVERY"]).optional(),
   paymentMethod: PaymentMethodEnum.optional(),
   splitPayments: z.array(SplitPaymentPartSchema).min(1).max(6).optional(),
   delivery: z

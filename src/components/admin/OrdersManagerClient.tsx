@@ -6,12 +6,15 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  CreditCard,
   MessageCircle,
   Package,
   Plus,
   Printer,
+  RefreshCw,
   Trash2,
   Truck,
+  X,
   XCircle,
 } from "lucide-react";
 import {
@@ -26,6 +29,45 @@ import {
 } from "@/lib/domain";
 import { ReceiptPrintModal } from "@/components/ui/ReceiptPrintModal";
 import type { CourierDto, DeliveryZoneDto, OrderDto, StoreSettingsDto } from "@/lib/types";
+
+type ConfirmMethod = "PIX" | "CREDITO" | "DEBITO" | "VALE_REFEICAO" | "DINHEIRO";
+
+function formatOrderPaymentBadge(o: OrderDto): { text: string; className: string } {
+  if (o.paymentStatus === "PAGO") {
+    return {
+      text:
+        o.gatewayProvider === "MERCADO_PAGO"
+          ? `Pago Online · ${paymentMethodLabel(o.paymentMethod)}`
+          : `Pago · ${paymentMethodLabel(o.paymentMethod)}`,
+      className: "bg-[var(--accent-success-soft)] text-[var(--accent-success)]",
+    };
+  }
+  if (o.paymentTiming === "ONLINE") {
+    if (o.paymentMethod === "PIX") {
+      return {
+        text:
+          o.gatewayProvider === "MERCADO_PAGO"
+            ? "PIX MP · Pendente"
+            : "PIX Online · Pendente",
+        className: "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]",
+      };
+    }
+    return {
+      text: "Cartão Online · Pendente",
+      className: "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]",
+    };
+  }
+  if (o.paymentMethod === "DINHEIRO" && o.changeFor && o.changeFor > 0) {
+    return {
+      text: `Dinheiro · Troco p/ ${formatBRL(o.changeFor)}`,
+      className: "bg-[var(--bg-elevated)] text-[var(--text-secondary)]",
+    };
+  }
+  return {
+    text: `Na entrega: ${paymentMethodLabel(o.paymentMethod)}`,
+    className: "bg-[var(--bg-elevated)] text-[var(--text-secondary)]",
+  };
+}
 
 export function OrdersManagerClient({
   initialOrders,
@@ -49,6 +91,8 @@ export function OrdersManagerClient({
   const [receiptOrder, setReceiptOrder] = useState<OrderDto | null>(null);
   const [rejectTarget, setRejectTarget] = useState<OrderDto | null>(null);
   const [rejectReason, setRejectReason] = useState("Produto em falta no momento");
+  const [payTarget, setPayTarget] = useState<OrderDto | null>(null);
+  const [payMethod, setPayMethod] = useState<ConfirmMethod>("PIX");
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [newZone, setNewZone] = useState({ name: "", fee: "6", courierPayout: "5", etaMinutes: "35", minOrder: "25" });
@@ -123,20 +167,52 @@ export function OrdersManagerClient({
     }
   }
 
-  async function markPaid(order: OrderDto) {
-    setBusyId(order.id);
+  function openConfirmPayment(order: OrderDto) {
+    const validMethods: ConfirmMethod[] = ["PIX", "CREDITO", "DEBITO", "VALE_REFEICAO", "DINHEIRO"];
+    const candidate = order.paymentMethod as ConfirmMethod;
+    setPayMethod(validMethods.includes(candidate) ? candidate : "PIX");
+    setPayTarget(order);
+  }
+
+  async function confirmPayment() {
+    if (!payTarget) return;
+    setBusyId(payTarget.id);
     try {
-      const res = await fetch(`/api/admin/orders/${order.id}/checkout`, {
+      const res = await fetch(`/api/admin/orders/${payTarget.id}/checkout`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paymentMethod: order.paymentMethod || "PIX" }),
+        body: JSON.stringify({ paymentMethod: payMethod }),
       });
       const json = await res.json();
       if (!res.ok) {
         flash(false, json.error ?? "Erro ao registrar pagamento.");
         return;
       }
-      flash(true, `Pagamento de ${order.code} confirmado.`);
+      flash(true, `Pagamento de ${payTarget.code} confirmado (${paymentMethodLabel(payMethod)}).`);
+      setPayTarget(null);
+      await refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function syncGatewayPayment(order: OrderDto) {
+    setBusyId(order.id);
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}/sync-payment`, {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        flash(false, json.error ?? "Erro ao sincronizar Mercado Pago.");
+        return;
+      }
+      flash(
+        Boolean(json.paid),
+        json.paid
+          ? `Mercado Pago confirmou o pagamento de ${order.code}!`
+          : `Status Mercado Pago de ${order.code}: ${json.gatewayStatus ?? "pendente"}.`,
+      );
       await refresh();
     } finally {
       setBusyId(null);
@@ -192,6 +268,7 @@ export function OrdersManagerClient({
     const needsCourier = next === "SAIU_ENTREGA";
     const chosenCourierId = courierChoice[o.id] ?? o.courierId ?? couriers[0]?.id ?? 0;
     const elapsed = minutesSince(o.createdAt);
+    const payBadge = formatOrderPaymentBadge(o);
     const wa = buildWhatsAppLink(
       o.customerPhone,
       `Olá ${o.customerName ?? ""}! Seu pedido ${o.code} está com status: ${DELIVERY_STATUS_LABELS[(o.deliveryStatus ?? "CONFIRMADO") as DeliveryStatus]}.`,
@@ -207,14 +284,8 @@ export function OrdersManagerClient({
               {isPickup ? "Retirada" : o.deliveryNeighborhood ?? "Delivery"} · {elapsed} min
             </p>
           </div>
-          <span
-            className={`badge ${
-              o.paymentStatus === "PAGO"
-                ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
-                : "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]"
-            }`}
-          >
-            {o.paymentStatus === "PAGO" ? "Pago" : paymentMethodLabel(o.paymentMethod)}
+          <span className={`badge ${payBadge.className}`}>
+            {payBadge.text}
           </span>
         </div>
 
@@ -234,6 +305,17 @@ export function OrdersManagerClient({
             {formatBRL(o.total)}
           </span>
           <div className="flex gap-1">
+            {o.paymentStatus !== "PAGO" && o.gatewayProvider === "MERCADO_PAGO" && (
+              <button
+                type="button"
+                disabled={busyId === o.id}
+                onClick={() => syncGatewayPayment(o)}
+                className="btn-secondary h-7 w-7 p-0"
+                title="Sincronizar Mercado Pago"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${busyId === o.id ? "animate-spin" : ""}`} />
+              </button>
+            )}
             {wa && (
               <a
                 href={wa}
@@ -275,7 +357,7 @@ export function OrdersManagerClient({
             <button
               type="button"
               disabled={busyId === o.id}
-              onClick={() => markPaid(o)}
+              onClick={() => openConfirmPayment(o)}
               className="btn-secondary flex-1 py-1.5 text-[11px]"
             >
               Confirmar Pago
@@ -318,7 +400,7 @@ export function OrdersManagerClient({
         <div>
           <h1 className="font-display text-3xl font-bold">Gestor de Pedidos</h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Aceite em tempo real, despacho por entregador, impressão 80mm e histórico completo.
+            Aceite em tempo real, conciliação de pagamentos, despacho por entregador e impressão 80mm.
           </p>
         </div>
 
@@ -365,43 +447,60 @@ export function OrdersManagerClient({
                 Aguardando Confirmação ({awaiting.length})
               </h2>
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                {awaiting.map((o) => (
-                  <div key={o.id} className="surface-card space-y-2.5 p-4 text-xs">
-                    <div className="flex justify-between">
-                      <span className="font-mono-num text-sm font-bold">{o.code}</span>
-                      <span className="font-mono-num font-bold text-[var(--accent-primary)]">
-                        {formatBRL(o.total)}
-                      </span>
+                {awaiting.map((o) => {
+                  const payBadge = formatOrderPaymentBadge(o);
+                  return (
+                    <div key={o.id} className="surface-card space-y-2.5 p-4 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono-num text-sm font-bold">{o.code}</span>
+                        <span className={`badge ${payBadge.className}`}>{payBadge.text}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <p className="font-semibold">{o.customerName} · {o.customerPhone}</p>
+                        <span className="font-mono-num font-bold text-[var(--accent-primary)]">
+                          {formatBRL(o.total)}
+                        </span>
+                      </div>
+                      <p className="text-[var(--text-secondary)]">
+                        {o.channel === "RETIRADA" ? "Retirada no balcão" : `${o.deliveryAddress ?? ""}, ${o.deliveryNumber ?? ""} (${o.deliveryNeighborhood ?? ""})`}
+                      </p>
+                      <ul className="space-y-0.5 text-[11px] text-[var(--text-secondary)]">
+                        {o.items.map((it) => (
+                          <li key={it.id}>{it.qty}× {it.productName}</li>
+                        ))}
+                      </ul>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={busyId === o.id}
+                          onClick={() => patchOrder(o.id, { action: "ACCEPT" }, `${o.code} aceito e enviado para produção!`)}
+                          className="btn-primary flex-1 py-2 text-xs"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Aceitar
+                        </button>
+                        {o.paymentStatus !== "PAGO" && (
+                          <button
+                            type="button"
+                            disabled={busyId === o.id}
+                            onClick={() => openConfirmPayment(o)}
+                            className="btn-secondary px-2.5 py-2 text-xs"
+                            title="Confirmar pagamento"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busyId === o.id}
+                          onClick={() => setRejectTarget(o)}
+                          className="btn-secondary px-3 py-2 text-xs text-[var(--accent-danger)]"
+                        >
+                          Recusar
+                        </button>
+                      </div>
                     </div>
-                    <p className="font-semibold">{o.customerName} · {o.customerPhone}</p>
-                    <p className="text-[var(--text-secondary)]">
-                      {o.channel === "RETIRADA" ? "Retirada no balcão" : `${o.deliveryAddress ?? ""}, ${o.deliveryNumber ?? ""} (${o.deliveryNeighborhood ?? ""})`}
-                    </p>
-                    <ul className="space-y-0.5 text-[11px] text-[var(--text-secondary)]">
-                      {o.items.map((it) => (
-                        <li key={it.id}>{it.qty}× {it.productName}</li>
-                      ))}
-                    </ul>
-                    <div className="flex gap-2 pt-1">
-                      <button
-                        type="button"
-                        disabled={busyId === o.id}
-                        onClick={() => patchOrder(o.id, { action: "ACCEPT" }, `${o.code} aceito e enviado para produção!`)}
-                        className="btn-primary flex-1 py-2 text-xs"
-                      >
-                        <Check className="h-3.5 w-3.5" /> Aceitar
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === o.id}
-                        onClick={() => setRejectTarget(o)}
-                        className="btn-secondary px-3 py-2 text-xs text-[var(--accent-danger)]"
-                      >
-                        Recusar
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -452,40 +551,64 @@ export function OrdersManagerClient({
               </tr>
             </thead>
             <tbody>
-              {orders.map((o) => (
-                <tr key={o.id}>
-                  <td className="font-mono-num font-bold">{o.code}</td>
-                  <td>{channelLabel(o.channel)}</td>
-                  <td>{o.customerName ?? "—"}</td>
-                  <td>{o.deliveryStatus ? DELIVERY_STATUS_LABELS[o.deliveryStatus as DeliveryStatus] : o.status}</td>
-                  <td>
-                    <span className={`badge ${o.paymentStatus === "PAGO" ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]" : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"}`}>
-                      {o.paymentStatus} · {paymentMethodLabel(o.paymentMethod)}
-                    </span>
-                  </td>
-                  <td className="font-mono-num font-bold">{formatBRL(o.total)}</td>
-                  <td>
-                    <div className="flex gap-1.5">
-                      <button type="button" onClick={() => setReceiptOrder(o)} className="btn-secondary h-7 px-2 text-[11px]">
-                        <Printer className="h-3 w-3" /> Cupom
-                      </button>
-                      {o.status !== "CANCELADO" && canManageConfig && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (confirm(`Cancelar e estornar ${o.code}?`)) {
-                              void patchOrder(o.id, { action: "CANCEL", reason: "Cancelado no histórico" }, `${o.code} cancelado com estorno.`);
-                            }
-                          }}
-                          className="btn-secondary h-7 px-2 text-[11px] text-[var(--accent-danger)]"
-                        >
-                          <XCircle className="h-3 w-3" /> Estornar
+              {orders.map((o) => {
+                const payBadge = formatOrderPaymentBadge(o);
+                return (
+                  <tr key={o.id}>
+                    <td className="font-mono-num font-bold">{o.code}</td>
+                    <td>{channelLabel(o.channel)}</td>
+                    <td>{o.customerName ?? "—"}</td>
+                    <td>{o.deliveryStatus ? DELIVERY_STATUS_LABELS[o.deliveryStatus as DeliveryStatus] : o.status}</td>
+                    <td>
+                      <span className={`badge ${payBadge.className}`}>
+                        {payBadge.text}
+                      </span>
+                    </td>
+                    <td className="font-mono-num font-bold">{formatBRL(o.total)}</td>
+                    <td>
+                      <div className="flex flex-wrap gap-1.5">
+                        {o.paymentStatus !== "PAGO" && o.status !== "CANCELADO" && (
+                          <button
+                            type="button"
+                            disabled={busyId === o.id}
+                            onClick={() => openConfirmPayment(o)}
+                            className="btn-primary h-7 px-2 text-[11px]"
+                          >
+                            Confirmar Pago
+                          </button>
+                        )}
+                        {o.paymentStatus !== "PAGO" && o.gatewayProvider === "MERCADO_PAGO" && (
+                          <button
+                            type="button"
+                            disabled={busyId === o.id}
+                            onClick={() => syncGatewayPayment(o)}
+                            className="btn-secondary h-7 px-2 text-[11px]"
+                            title="Sincronizar Mercado Pago"
+                          >
+                            <RefreshCw className="h-3 w-3" /> Sync MP
+                          </button>
+                        )}
+                        <button type="button" onClick={() => setReceiptOrder(o)} className="btn-secondary h-7 px-2 text-[11px]">
+                          <Printer className="h-3 w-3" /> Cupom
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {o.status !== "CANCELADO" && canManageConfig && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirm(`Cancelar e estornar ${o.code}?`)) {
+                                void patchOrder(o.id, { action: "CANCEL", reason: "Cancelado no histórico" }, `${o.code} cancelado com estorno.`);
+                              }
+                            }}
+                            className="btn-secondary h-7 px-2 text-[11px] text-[var(--accent-danger)]"
+                          >
+                            <XCircle className="h-3 w-3" /> Estornar
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -586,6 +709,68 @@ export function OrdersManagerClient({
               <button type="submit" className="btn-primary h-10 w-full text-xs"><Plus className="h-4 w-4" /> Cadastrar Entregador</button>
             </form>
           )}
+        </div>
+      )}
+
+      {/* Confirm Payment Modal */}
+      {payTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setPayTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Confirmar pagamento ${payTarget.code}`}
+            className="surface-card animate-modal w-full max-w-sm space-y-4 p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg font-bold">Confirmar Pagamento</h3>
+                <p className="font-mono-num text-xs text-[var(--text-muted)]">
+                  {payTarget.code} · {formatBRL(payTarget.total)}
+                </p>
+              </div>
+              <button type="button" onClick={() => setPayTarget(null)} aria-label="Fechar" className="btn-secondary h-8 w-8 p-0">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <label className="field-label">
+              Forma efetivamente recebida
+              <select
+                value={payMethod}
+                onChange={(e) => setPayMethod(e.target.value as ConfirmMethod)}
+                className="input-field py-2 text-xs"
+              >
+                <option value="PIX">PIX</option>
+                <option value="CREDITO">Cartão Crédito</option>
+                <option value="DEBITO">Cartão Débito</option>
+                <option value="VALE_REFEICAO">Vale Refeição</option>
+                <option value="DINHEIRO">Dinheiro</option>
+              </select>
+            </label>
+
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              O recebimento será lançado automaticamente no caixa aberto e os pontos de fidelidade serão creditados ao cliente.
+            </p>
+
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setPayTarget(null)} className="btn-secondary flex-1 py-2 text-xs">
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={busyId === payTarget.id}
+                onClick={confirmPayment}
+                className="btn-primary flex-1 py-2 text-xs"
+              >
+                <Check className="h-3.5 w-3.5" />
+                {busyId === payTarget.id ? "Salvando..." : "Confirmar Recebimento"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

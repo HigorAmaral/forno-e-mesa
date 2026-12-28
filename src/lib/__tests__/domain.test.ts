@@ -28,7 +28,12 @@ import {
   verifySessionPayload,
   checkRateLimit,
 } from "../../server/auth/crypto.ts";
+import crypto from "node:crypto";
 import { resolveRoutePolicy, sanitizeNextPath } from "../../server/auth/route-policy.ts";
+import {
+  mapMercadoPagoPaymentMethod,
+  verifyMercadoPagoWebhookSignature,
+} from "../../server/services/payment-helpers.ts";
 import { canAccessSection, hasAnyRole, defaultRouteForRole } from "../rbac.ts";
 
 test("calculateItemTotal e calculateOrderTotals calculam modificadores e taxa de servico", () => {
@@ -280,4 +285,61 @@ test("auth crypto, rate limit e RBAC route policy", () => {
   assert.equal(canAccessSection("COZINHA", "kds"), true);
   assert.equal(hasAnyRole("CAIXA", ["ADMIN", "GERENTE"]), false);
   assert.equal(defaultRouteForRole("COZINHA"), "/admin/kds");
+});
+
+test("pagamento online: assinatura webhook Mercado Pago, mapeamento e RBAC", () => {
+  assert.equal(mapMercadoPagoPaymentMethod("bank_transfer", "pix"), "PIX");
+  assert.equal(mapMercadoPagoPaymentMethod("credit_card", "visa"), "CREDITO");
+  assert.equal(mapMercadoPagoPaymentMethod("debit_card", "master"), "DEBITO");
+  assert.equal(mapMercadoPagoPaymentMethod(null, "pix"), "PIX");
+
+  const secret = "webhook-secret-test-2026";
+  const dataId = "123456789";
+  const requestId = "req-abc-123";
+  const ts = "1735390000";
+  const manifest = `id:${dataId};request-id:${requestId};ts:${ts};`;
+  const v1 = crypto.createHmac("sha256", secret).update(manifest).digest("hex");
+  const xSignature = `ts=${ts},v1=${v1}`;
+
+  assert.equal(
+    verifyMercadoPagoWebhookSignature({ xSignature, xRequestId: requestId, dataId, secret }),
+    true,
+  );
+  assert.equal(
+    verifyMercadoPagoWebhookSignature({
+      xSignature: `ts=${ts},v1=${v1.slice(0, -1)}${v1.endsWith("0") ? "1" : "0"}`,
+      xRequestId: requestId,
+      dataId,
+      secret,
+    }),
+    false,
+  );
+  assert.equal(
+    verifyMercadoPagoWebhookSignature({ xSignature, xRequestId: requestId, dataId, secret: "wrong" }),
+    false,
+  );
+
+  assert.equal(resolveRoutePolicy("/api/webhooks/mercadopago", "POST").access, "public");
+  assert.equal(resolveRoutePolicy("/api/payments/sync", "POST").access, "public");
+
+  const qrPolicy = resolveRoutePolicy("/api/admin/payments/pix-qr", "POST");
+  assert.equal(qrPolicy.access, "operator");
+  assert.deepEqual(
+    qrPolicy.access === "operator" ? qrPolicy.allowedRoles : [],
+    ["ADMIN", "GERENTE", "CAIXA", "GARCOM"],
+  );
+
+  const testGwPolicy = resolveRoutePolicy("/api/admin/payments/test-gateway", "POST");
+  assert.equal(testGwPolicy.access, "operator");
+  assert.deepEqual(
+    testGwPolicy.access === "operator" ? testGwPolicy.allowedRoles : [],
+    ["ADMIN", "GERENTE"],
+  );
+
+  const cakePatchPolicy = resolveRoutePolicy("/api/admin/cakes", "PATCH");
+  assert.equal(cakePatchPolicy.access, "operator");
+  assert.equal(
+    cakePatchPolicy.access === "operator" ? hasAnyRole("CAIXA", cakePatchPolicy.allowedRoles) : false,
+    true,
+  );
 });

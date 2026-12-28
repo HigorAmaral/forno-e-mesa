@@ -1,7 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { Clock, Plus, QrCode, Save, Shield, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Check,
+  Clock,
+  Copy,
+  CreditCard,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Save,
+  Shield,
+  Users,
+  Wifi,
+} from "lucide-react";
 import {
   buildPixBrCode,
   parseWeeklySchedule,
@@ -10,16 +22,25 @@ import {
   type WeeklySchedule,
 } from "@/lib/domain";
 import { ROLE_LABELS } from "@/lib/rbac";
-import type { AuditLogDto, StaffUserDto, StoreSettingsDto } from "@/lib/types";
+import type {
+  AuditLogDto,
+  PaymentGatewayStatusDto,
+  StaffUserDto,
+  StoreSettingsDto,
+} from "@/lib/types";
 
 export function SettingsTeamClient({
   initialSettings,
   initialStaff,
   initialAuditLogs,
+  gatewayStatus,
+  initialPixQrDataUrl,
 }: {
   initialSettings: StoreSettingsDto;
   initialStaff: StaffUserDto[];
   initialAuditLogs: AuditLogDto[];
+  gatewayStatus: PaymentGatewayStatusDto;
+  initialPixQrDataUrl: string | null;
 }) {
   const [settings, setSettings] = useState<StoreSettingsDto>(initialSettings);
   const [schedule, setSchedule] = useState<WeeklySchedule>(() =>
@@ -30,9 +51,23 @@ export function SettingsTeamClient({
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const [pixQrUrl, setPixQrUrl] = useState<string | null>(initialPixQrDataUrl);
+  const [qrBusy, setQrBusy] = useState(false);
+  const [webhookUrl, setWebhookUrl] = useState("/api/webhooks/mercadopago");
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [gwTestBusy, setGwTestBusy] = useState(false);
+  const [gwTestResult, setGwTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      setWebhookUrl(`${window.location.origin}/api/webhooks/mercadopago`);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
   const flash = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 3500);
   };
 
   let pixPreview = "";
@@ -67,6 +102,7 @@ export function SettingsTeamClient({
           city: settings.city,
           state: settings.state,
           zipCode: settings.zipCode,
+          logoUrl: settings.logoUrl?.trim() || null,
           pixKey: settings.pixKey,
           pixKeyType: settings.pixKeyType,
           pixMerchantName: settings.pixMerchantName,
@@ -79,18 +115,68 @@ export function SettingsTeamClient({
           autoAcceptOrders: settings.autoAcceptOrders,
           defaultPrepMinutes: Number(settings.defaultPrepMinutes) || 18,
           dailyGoal: Number(settings.dailyGoal) || 2500,
-          defaultServiceFeePct: Number(settings.defaultServiceFeePct) || 10,
+          defaultServiceFeePct: Number(settings.defaultServiceFeePct) || 0,
+          creditCardFeePct: Number(settings.creditCardFeePct) || 0,
+          debitCardFeePct: Number(settings.debitCardFeePct) || 0,
           freeDeliveryAbove: Number(settings.freeDeliveryAbove) || 0,
         }),
       });
       if (res.ok) {
         const j = await res.json();
         setSettings(j.storeSettings);
-        flash("Configurações da loja salvas com sucesso!");
+        flash("Configurações da loja e pagamentos salvas com sucesso!");
       }
     } finally {
       setBusy(false);
     }
+  }
+
+  async function refreshTestQr() {
+    setQrBusy(true);
+    try {
+      const res = await fetch("/api/admin/payments/pix-qr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: 50, txid: "TESTE01", description: "Teste PIX" }),
+      });
+      if (res.ok) {
+        const j = await res.json();
+        setPixQrUrl(j.qrDataUrl ?? null);
+        flash("QR Code de teste atualizado (com a chave salva).");
+      }
+    } finally {
+      setQrBusy(false);
+    }
+  }
+
+  async function runGatewayTest() {
+    setGwTestBusy(true);
+    setGwTestResult(null);
+    try {
+      const res = await fetch("/api/admin/payments/test-gateway", { method: "POST" });
+      const j = await res.json();
+      if (j.ok) {
+        setGwTestResult({
+          ok: true,
+          text: `Conectado (${j.mode}): ${j.accountName ?? j.email ?? "Conta verificada"} · ${j.siteId ?? "MLB"}`,
+        });
+      } else {
+        setGwTestResult({
+          ok: false,
+          text: j.error ?? "Não foi possível validar o token Mercado Pago.",
+        });
+      }
+    } catch {
+      setGwTestResult({ ok: false, text: "Erro ao testar conexão com Mercado Pago." });
+    } finally {
+      setGwTestBusy(false);
+    }
+  }
+
+  function copyWebhook() {
+    void navigator.clipboard?.writeText(webhookUrl);
+    setCopiedWebhook(true);
+    setTimeout(() => setCopiedWebhook(false), 2500);
   }
 
   async function addStaff(e: React.FormEvent) {
@@ -117,20 +203,41 @@ export function SettingsTeamClient({
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="font-display text-3xl font-bold">Configurações, PIX &amp; Equipe</h1>
+        <h1 className="font-display text-3xl font-bold">Configurações, Pagamentos &amp; Equipe</h1>
         <p className="text-sm text-[var(--text-secondary)]">
-          Dados comerciais, chave PIX real (BR Code EMVCo), horário semanal, permissões RBAC e auditoria.
+          Dados comerciais, PIX Direto (Banco Central), taxas de cartão, gateway Mercado Pago, permissões RBAC e auditoria.
         </p>
       </div>
 
-      {toast && <div className="rounded-xl bg-[var(--accent-success-soft)] px-4 py-2.5 text-xs font-bold text-[var(--accent-success)]">{toast}</div>}
+      {toast && (
+        <div className="rounded-xl bg-[var(--accent-success-soft)] px-4 py-2.5 text-xs font-bold text-[var(--accent-success)]">
+          {toast}
+        </div>
+      )}
 
       <form onSubmit={saveSettings} className="space-y-6">
         <section className="surface-card space-y-4 p-6">
-          <h2 className="font-display text-xl font-bold">Perfil da Loja &amp; Regras</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-xl font-bold">Perfil da Loja &amp; Regras</h2>
+            <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-elevated)]/60 px-3 py-1.5">
+              <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-[#ca3225] shadow-xs">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={settings.logoUrl?.trim() || "/images/brand/logo-forno-e-mesa.png"}
+                  alt={`Logo ${settings.storeName}`}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <div className="text-[11px]">
+                <p className="font-semibold text-[var(--text-primary)]">Logo oficial ativa</p>
+                <p className="text-[var(--text-muted)]">Exibida no site, favicon e placas QR</p>
+              </div>
+            </div>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <label className="field-label">Nome da Loja<input value={settings.storeName} onChange={(e) => setSettings({ ...settings, storeName: e.target.value })} className="input-field normal-case font-normal" /></label>
             <label className="field-label sm:col-span-2">Slogan<input value={settings.slogan} onChange={(e) => setSettings({ ...settings, slogan: e.target.value })} className="input-field normal-case font-normal" /></label>
+            <label className="field-label sm:col-span-2 lg:col-span-3">URL da Logo (opcional — deixe em branco para usar a logo oficial)<input value={settings.logoUrl ?? ""} onChange={(e) => setSettings({ ...settings, logoUrl: e.target.value || null })} placeholder="/images/brand/logo-forno-e-mesa.png" className="input-field normal-case font-normal" /></label>
             <label className="field-label">Telefone<input value={settings.phone} onChange={(e) => setSettings({ ...settings, phone: e.target.value })} className="input-field font-mono-num" /></label>
             <label className="field-label">WhatsApp (55+DDD+Nº)<input value={settings.whatsapp} onChange={(e) => setSettings({ ...settings, whatsapp: e.target.value })} className="input-field font-mono-num" /></label>
             <label className="field-label">E-mail<input type="email" value={settings.email} onChange={(e) => setSettings({ ...settings, email: e.target.value })} className="input-field normal-case font-normal" /></label>
@@ -147,23 +254,177 @@ export function SettingsTeamClient({
           </div>
         </section>
 
-        {/* PIX Settings */}
-        <section className="surface-card space-y-4 p-6">
-          <h2 className="font-display flex items-center gap-2 text-xl font-bold">
-            <QrCode className="h-5 w-5 text-[var(--accent-primary)]" /> Configuração PIX (BR Code EMVCo)
-          </h2>
+        {/* Payments, PIX & Mercado Pago */}
+        <section className="surface-card space-y-5 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display flex items-center gap-2 text-xl font-bold">
+              <QrCode className="h-5 w-5 text-[var(--accent-primary)]" /> Pagamentos, PIX &amp; Gateway Mercado Pago
+            </h2>
+            <span
+              className={`badge ${
+                gatewayStatus.configured
+                  ? gatewayStatus.mode === "PRODUCTION"
+                    ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
+                    : "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]"
+                  : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+              }`}
+            >
+              {gatewayStatus.configured
+                ? gatewayStatus.mode === "PRODUCTION"
+                  ? "Conectado Produção"
+                  : "Conectado Sandbox"
+                : "Modo PIX Direto — Sem Gateway"}
+            </span>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="field-label">Tipo de Chave<select value={settings.pixKeyType} onChange={(e) => setSettings({ ...settings, pixKeyType: e.target.value })} className="input-field"><option value="EMAIL">E-mail</option><option value="CPF">CPF</option><option value="CNPJ">CNPJ</option><option value="PHONE">Telefone</option><option value="RANDOM">Aleatória</option></select></label>
+            <label className="field-label">Tipo de Chave PIX<select value={settings.pixKeyType} onChange={(e) => setSettings({ ...settings, pixKeyType: e.target.value })} className="input-field"><option value="EMAIL">E-mail</option><option value="CPF">CPF</option><option value="CNPJ">CNPJ</option><option value="PHONE">Telefone</option><option value="RANDOM">Aleatória</option></select></label>
             <label className="field-label">Chave PIX<input value={settings.pixKey} onChange={(e) => setSettings({ ...settings, pixKey: e.target.value })} className="input-field font-mono-num normal-case font-normal" /></label>
             <label className="field-label">Nome Recebedor<input value={settings.pixMerchantName} onChange={(e) => setSettings({ ...settings, pixMerchantName: e.target.value })} className="input-field uppercase" /></label>
             <label className="field-label">Cidade<input value={settings.pixMerchantCity} onChange={(e) => setSettings({ ...settings, pixMerchantCity: e.target.value })} className="input-field uppercase" /></label>
           </div>
-          {pixPreview && (
-            <div className="rounded-xl bg-[var(--bg-elevated)] p-3">
-              <p className="text-[11px] font-bold uppercase text-[var(--text-muted)]">Pré-visualização BR Code (R$ 50,00)</p>
-              <p className="font-mono-num mt-1 break-all text-[10px] text-[var(--text-secondary)]">{pixPreview}</p>
+
+          {/* Card & Service Fees */}
+          <div className="grid gap-4 border-t border-[var(--border-warm)] pt-4 sm:grid-cols-3">
+            <label className="field-label">
+              <span className="flex items-center gap-1.5"><CreditCard className="h-3.5 w-3.5" /> Taxa Cartão Crédito (%)</span>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                max="15"
+                value={settings.creditCardFeePct}
+                onChange={(e) => setSettings({ ...settings, creditCardFeePct: Number(e.target.value) })}
+                className="input-field font-mono-num"
+              />
+            </label>
+            <label className="field-label">
+              <span className="flex items-center gap-1.5"><CreditCard className="h-3.5 w-3.5" /> Taxa Cartão Débito (%)</span>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                max="15"
+                value={settings.debitCardFeePct}
+                onChange={(e) => setSettings({ ...settings, debitCardFeePct: Number(e.target.value) })}
+                className="input-field font-mono-num"
+              />
+            </label>
+            <label className="field-label">
+              Taxa Serviço Mesa (%)
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                max="30"
+                value={settings.defaultServiceFeePct}
+                onChange={(e) => setSettings({ ...settings, defaultServiceFeePct: Number(e.target.value) })}
+                className="input-field font-mono-num"
+              />
+            </label>
+          </div>
+
+          {/* Live PIX QR Visual Preview */}
+          <div className="flex flex-col gap-4 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)]/60 p-4 sm:flex-row sm:items-center">
+            {pixQrUrl && (
+              <div className="mx-auto shrink-0 rounded-lg border border-[var(--border-warm)] bg-white p-2.5 sm:mx-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={pixQrUrl} alt="Pré-visualização QR Code PIX R$ 50,00" className="h-32 w-32" />
+              </div>
+            )}
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[var(--text-primary)]">
+                  Pré-visualização BR Code EMVCo (R$ 50,00)
+                </p>
+                <button
+                  type="button"
+                  disabled={qrBusy}
+                  onClick={refreshTestQr}
+                  className="btn-secondary h-8 px-3 text-xs"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${qrBusy ? "animate-spin" : ""}`} />
+                  Atualizar QR de teste
+                </button>
+              </div>
+              <p className="font-mono break-all text-[10px] text-[var(--text-secondary)]">
+                {pixPreview || "Preencha uma chave PIX válida acima para gerar o BR Code."}
+              </p>
             </div>
-          )}
+          </div>
+
+          {/* Mercado Pago Gateway Box */}
+          <div className="space-y-3 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                  Gateway Mercado Pago (PIX Automático + Cartão Online)
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Sem token configurado, o sistema opera imediatamente com PIX Direto (taxa 0%) e pagamento na entrega/retirada.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={gwTestBusy}
+                onClick={runGatewayTest}
+                className="btn-secondary h-9 px-3.5 text-xs"
+              >
+                <Wifi className="h-3.5 w-3.5" />
+                {gwTestBusy ? "Testando..." : "Testar Conexão"}
+              </button>
+            </div>
+
+            {gwTestResult && (
+              <p
+                className={`rounded-lg px-3 py-2 text-xs font-semibold ${
+                  gwTestResult.ok
+                    ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
+                    : "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]"
+                }`}
+              >
+                {gwTestResult.text}
+              </p>
+            )}
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-semibold text-[var(--text-muted)]">
+                URL do Webhook (cadastre no painel de Desenvolvedores do Mercado Pago)
+              </p>
+              <div className="flex gap-2">
+                <input
+                  readOnly
+                  value={webhookUrl}
+                  className="input-field font-mono-num bg-[var(--bg-elevated)] py-2 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={copyWebhook}
+                  className="btn-secondary shrink-0 px-3 text-xs"
+                >
+                  {copiedWebhook ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedWebhook ? "Copiado" : "Copiar"}
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-[var(--bg-elevated)]/70 p-3 text-[11px] text-[var(--text-secondary)]">
+              <p className="font-semibold text-[var(--text-primary)]">
+                Como ativar aprovação automática e cartão online:
+              </p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                <li>
+                  Adicione <code className="font-mono">MERCADO_PAGO_ACCESS_TOKEN</code> nas variáveis de ambiente da Vercel (ou <code className="font-mono">.env</code> local).
+                </li>
+                <li>
+                  (Recomendado) Adicione <code className="font-mono">MERCADO_PAGO_WEBHOOK_SECRET</code> para validar a assinatura HMAC das notificações.
+                </li>
+                <li>
+                  Configure a URL de webhook acima no Mercado Pago marcando o evento <strong>Pagamentos (payment)</strong> e faça um redeploy.
+                </li>
+              </ol>
+            </div>
+          </div>
         </section>
 
         {/* Weekly schedule */}

@@ -1,13 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BellRing, CheckCircle2, Plus, Receipt, ShoppingBag, UtensilsCrossed } from "lucide-react";
+import {
+  BellRing,
+  Check,
+  CheckCircle2,
+  Copy,
+  Plus,
+  QrCode,
+  Receipt,
+  ShoppingBag,
+  UtensilsCrossed,
+  X,
+} from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ProductPhoto } from "@/components/ui/ProductPhoto";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { ProductCustomizerModal } from "./ProductCustomizerModal";
-import { formatBRL, roundMoney } from "@/lib/domain";
-import type { CategoryDto, DiningTableDto, ProductDto, SelectedModifierSnapshot } from "@/lib/types";
+import { formatBRL, roundMoney, splitBillAmount } from "@/lib/domain";
+import type {
+  CategoryDto,
+  DiningTableDto,
+  PixQrPayloadDto,
+  ProductDto,
+  SelectedModifierSnapshot,
+} from "@/lib/types";
 
 interface TableCartLine {
   product: ProductDto;
@@ -21,13 +38,19 @@ export function TableMenuClient({
   qrToken,
   categories,
   storeName,
+  initialPixPayment = null,
 }: {
   initialTable: DiningTableDto;
   qrToken: string;
   categories: CategoryDto[];
   storeName: string;
+  initialPixPayment?: PixQrPayloadDto | null;
 }) {
   const [table, setTable] = useState<DiningTableDto>(initialTable);
+  const [pixPayment, setPixPayment] = useState<PixQrPayloadDto | null>(initialPixPayment);
+  const [pixModalOpen, setPixModalOpen] = useState(false);
+  const [splitPeople, setSplitPeople] = useState(1);
+  const [copiedPix, setCopiedPix] = useState(false);
   const [cart, setCart] = useState<TableCartLine[]>([]);
   const [customizing, setCustomizing] = useState<ProductDto | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,6 +64,7 @@ export function TableMenuClient({
     if (res.ok) {
       const json = await res.json();
       if (json.table) setTable(json.table as DiningTableDto);
+      if ("pixPayment" in json) setPixPayment((json.pixPayment as PixQrPayloadDto | null) ?? null);
     }
   }, [table.number, qrToken]);
 
@@ -54,10 +78,10 @@ export function TableMenuClient({
 
   function flash(ok: boolean, text: string) {
     setFeedback({ ok, text });
-    setTimeout(() => setFeedback(null), 3200);
+    setTimeout(() => setFeedback(null), 3500);
   }
 
-  async function callAction(action: "CALL_WAITER" | "REQUEST_BILL") {
+  async function callAction(action: "CALL_WAITER" | "REQUEST_BILL", customMsg?: string) {
     setBusy(true);
     try {
       const res = await fetch(`/api/tables/${table.number}`, {
@@ -73,9 +97,10 @@ export function TableMenuClient({
       setTable(json.table as DiningTableDto);
       flash(
         true,
-        action === "CALL_WAITER"
-          ? "Garçom chamado! Já estamos indo até sua mesa."
-          : "Conta solicitada! Levaremos a maquininha em instantes.",
+        customMsg ??
+          (action === "CALL_WAITER"
+            ? "Garçom chamado! Já estamos indo até sua mesa."
+            : "Conta solicitada! Levaremos a maquininha em instantes."),
       );
     } finally {
       setBusy(false);
@@ -112,6 +137,13 @@ export function TableMenuClient({
     } finally {
       setBusy(false);
     }
+  }
+
+  function copyPix() {
+    if (!pixPayment?.pixPayload) return;
+    void navigator.clipboard?.writeText(pixPayment.pixPayload);
+    setCopiedPix(true);
+    setTimeout(() => setCopiedPix(false), 2500);
   }
 
   const cartTotal = roundMoney(
@@ -168,7 +200,7 @@ export function TableMenuClient({
 
         {/* Active tab summary */}
         {openOrder && (
-          <section className="surface-card space-y-2 p-4">
+          <section className="surface-card space-y-3 p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <UtensilsCrossed className="h-4 w-4 text-[var(--accent-primary)]" />
@@ -188,6 +220,16 @@ export function TableMenuClient({
                 </div>
               ))}
             </div>
+            {pixPayment && (
+              <button
+                type="button"
+                onClick={() => setPixModalOpen(true)}
+                className="btn-primary h-9 w-full text-xs"
+              >
+                <QrCode className="h-4 w-4" />
+                Pagar com PIX · {formatBRL(openOrder.total)}
+              </button>
+            )}
           </section>
         )}
 
@@ -286,6 +328,105 @@ export function TableMenuClient({
               <ShoppingBag className="h-4 w-4" />
               {busy ? "Enviando..." : "Enviar para Cozinha"}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Table PIX Modal */}
+      {pixModalOpen && openOrder && pixPayment && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setPixModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pagamento PIX da mesa"
+            className="surface-card animate-modal max-h-[92vh] w-full max-w-sm space-y-4 overflow-y-auto p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold">Pagar {table.name} com PIX</h3>
+                <p className="font-mono-num text-xs text-[var(--text-muted)]">
+                  Comanda {openOrder.code} · {pixPayment.merchantName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPixModalOpen(false)}
+                aria-label="Fechar"
+                className="btn-secondary h-8 w-8 p-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-elevated)]/60 p-3 text-center">
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">Total da comanda</p>
+              <p className="font-mono-num text-2xl font-bold text-[var(--accent-primary)]">
+                {formatBRL(openOrder.total)}
+              </p>
+              <div className="flex items-center justify-center gap-1.5 pt-1 text-[11px]">
+                <span className="text-[var(--text-secondary)]">Dividir:</span>
+                {[1, 2, 3, 4].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setSplitPeople(n)}
+                    className={`rounded border px-2 py-0.5 font-mono-num font-semibold ${
+                      splitPeople === n
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {n === 1 ? "Total" : `${n}p`}
+                  </button>
+                ))}
+              </div>
+              {splitPeople > 1 && (
+                <p className="font-mono-num text-xs font-semibold text-[var(--text-primary)]">
+                  {formatBRL(splitBillAmount(openOrder.total, splitPeople))} por pessoa
+                </p>
+              )}
+            </div>
+
+            {pixPayment.qrDataUrl && (
+              <div className="mx-auto w-fit rounded-lg border border-[var(--border-warm)] bg-white p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={pixPayment.qrDataUrl}
+                  alt={`QR Code PIX ${table.name}`}
+                  className="h-44 w-44"
+                />
+              </div>
+            )}
+
+            <div className="font-mono break-all rounded-lg border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-2.5 text-[10px] text-[var(--text-secondary)]">
+              {pixPayment.pixPayload}
+            </div>
+
+            <div className="space-y-2">
+              <button type="button" onClick={copyPix} className="btn-primary h-10 w-full text-xs">
+                {copiedPix ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {copiedPix ? "Código PIX copiado!" : "Copiar PIX Copia e Cola"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setPixModalOpen(false);
+                  await callAction(
+                    "REQUEST_BILL",
+                    "Garçom avisado do seu pagamento PIX! Agradecemos a preferência.",
+                  );
+                }}
+                className="btn-secondary h-10 w-full text-xs"
+              >
+                <CheckCircle2 className="h-4 w-4 text-[var(--accent-success)]" />
+                Já paguei — Avisar garçom
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
 import { CreateOrderSchema } from "@/lib/schemas";
 import { hasAnyRole } from "@/lib/rbac";
+import { prisma } from "@/server/db/prisma";
 import {
   getServerCustomerSession,
   getServerOperatorSession,
   recordAuditLog,
 } from "@/server/auth/session";
 import { createOrAppendOrder } from "@/server/services/order.service";
+import {
+  initiateOrderOnlinePayment,
+  resolveAppOrigin,
+} from "@/server/services/payment.service";
 
 const PUBLIC_CHANNELS = new Set(["QR_MESA", "DELIVERY", "RETIRADA"]);
 
@@ -43,11 +48,31 @@ export async function POST(request: Request) {
 
     const customer = !isOperator ? await getServerCustomerSession() : null;
 
-    const order = await createOrAppendOrder(parsed.data, {
+    let order = await createOrAppendOrder(parsed.data, {
       isPublic: !isOperator,
       customerSessionId: customer?.customerId ?? null,
       operatorName: operator?.name ?? null,
     });
+
+    if (
+      !isOperator &&
+      order.paymentTiming === "ONLINE" &&
+      order.paymentStatus !== "PAGO"
+    ) {
+      let customerEmail: string | null = null;
+      if (customer?.customerId) {
+        const dbCust = await prisma.customerProfile.findUnique({
+          where: { id: customer.customerId },
+          select: { email: true },
+        });
+        customerEmail = dbCust?.email ?? null;
+      }
+      order = await initiateOrderOnlinePayment({
+        orderId: order.id,
+        customerEmail,
+        origin: resolveAppOrigin(request),
+      });
+    }
 
     if (isOperator) {
       await recordAuditLog({
@@ -66,6 +91,7 @@ export async function POST(request: Request) {
         trackingUrl: order.trackingToken
           ? `/acompanhar/${order.code}?t=${order.trackingToken}`
           : null,
+        checkoutUrl: order.gatewayCheckoutUrl ?? null,
       },
       { status: 201 },
     );

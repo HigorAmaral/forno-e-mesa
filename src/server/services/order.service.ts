@@ -714,6 +714,20 @@ export async function createOrAppendOrder(
             : "MISTO"
           : (input.paymentMethod ?? null);
 
+        const resolvedPaymentTiming = isDeliveryChannel
+          ? (input.paymentTiming ?? (effectivePaymentMethod === "PIX" ? "ONLINE" : "ON_DELIVERY"))
+          : "ON_DELIVERY";
+
+        if (
+          isDeliveryChannel &&
+          effectivePaymentMethod === "DINHEIRO" &&
+          input.delivery?.changeFor !== undefined &&
+          input.delivery.changeFor > 0 &&
+          input.delivery.changeFor < totals.total
+        ) {
+          throw new Error("O valor para troco deve ser maior ou igual ao total do pedido.");
+        }
+
         const code = await generateNextOrderCode(tx, attempt);
 
         // Delivery orders from public storefront enter AGUARDANDO_CONFIRMACAO unless autoAcceptOrders is ON
@@ -748,6 +762,11 @@ export async function createOrAppendOrder(
           }
         }
 
+        const isOnlineDirectPix =
+          resolvedPaymentTiming === "ONLINE" &&
+          effectivePaymentMethod === "PIX" &&
+          Boolean(pixPayload);
+
         const earnedPoints = isPaidNow
           ? calculateLoyaltyPointsEarned(totals.total, pointsPerReal)
           : 0;
@@ -768,6 +787,13 @@ export async function createOrAppendOrder(
             status: initialStatus,
             paymentStatus: isPaidNow ? "PAGO" : "PENDENTE",
             paymentMethod: isPaidNow || isDeliveryChannel ? effectivePaymentMethod : null,
+            paymentTiming: resolvedPaymentTiming,
+            gatewayProvider: isOnlineDirectPix ? "PIX_DIRECT" : null,
+            gatewayStatus: resolvedPaymentTiming === "ONLINE" ? "pending" : null,
+            pixExpiresAt:
+              resolvedPaymentTiming === "ONLINE" && effectivePaymentMethod === "PIX"
+                ? new Date(Date.now() + 30 * 60 * 1000)
+                : null,
             splitPaymentsJson: splitParts ? JSON.stringify(splitParts) : null,
             pixPayload,
             subtotal: totals.subtotal,

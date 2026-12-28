@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getPublicStorefront } from "@/server/services/menu.service";
 import { getTableByNumberPublic } from "@/server/services/table.service";
+import { generateDirectPixQr } from "@/server/services/payment.service";
 import { TableMenuClient } from "@/components/storefront/TableMenuClient";
 
 export const dynamic = "force-dynamic";
@@ -38,12 +39,32 @@ export default async function TableQrPage({
     );
   }
 
+  const openOrder = table.activeOrders?.[0] ?? null;
+  let initialPixPayment = null;
+  if (openOrder && openOrder.total > 0 && openOrder.paymentStatus !== "PAGO") {
+    try {
+      initialPixPayment = await generateDirectPixQr({
+        amount: openOrder.total,
+        txid: openOrder.code,
+        description: `Mesa ${table.number} ${openOrder.code}`,
+        settings: {
+          pixKey: storefront.storeSettings.pixKey,
+          pixMerchantName: storefront.storeSettings.pixMerchantName,
+          pixMerchantCity: storefront.storeSettings.pixMerchantCity,
+        },
+      });
+    } catch {
+      initialPixPayment = null;
+    }
+  }
+
   return (
     <TableMenuClient
       initialTable={table}
       qrToken={qrToken}
       categories={storefront.categories}
       storeName={storefront.storeSettings.storeName}
+      initialPixPayment={initialPixPayment}
     />
   );
 }

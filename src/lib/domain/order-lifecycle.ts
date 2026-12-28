@@ -88,6 +88,20 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   ESTORNADO: "Estornado",
 };
 
+export const PAYMENT_TIMING_LABELS: Record<string, string> = {
+  ONLINE: "Pago online",
+  ON_DELIVERY: "Na entrega / retirada",
+};
+
+export const GATEWAY_STATUS_LABELS: Record<string, string> = {
+  pending: "Aguardando pagamento",
+  in_process: "Em análise",
+  approved: "Aprovado",
+  rejected: "Recusado",
+  cancelled: "Cancelado",
+  refunded: "Estornado",
+};
+
 export const PREP_STATION_LABELS: Record<string, string> = {
   BALCAO: "Balcão",
   FORNO: "Forno",

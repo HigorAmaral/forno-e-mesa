@@ -33,6 +33,8 @@ import { useCart } from "./CartContext";
 import type {
   CustomerProfileDto,
   DeliveryZoneDto,
+  PaymentGatewayStatusDto,
+  PaymentTiming,
   ProductDto,
   PromoCouponDto,
   StoreSettingsDto,
@@ -40,12 +42,14 @@ import type {
 
 export function CartCheckoutDrawer({
   storeSettings,
+  paymentGateway,
   zones,
   coupons,
   crossSellProducts,
   loggedCustomer,
 }: {
   storeSettings: StoreSettingsDto;
+  paymentGateway?: PaymentGatewayStatusDto;
   zones: DeliveryZoneDto[];
   coupons: PromoCouponDto[];
   crossSellProducts: ProductDto[];
@@ -89,6 +93,7 @@ export function CartCheckoutDrawer({
   const [reference, setReference] = useState(defaultAddr?.reference ?? "");
   const [scheduleMode, setScheduleMode] = useState<"NOW" | "SCHEDULED">("NOW");
   const [scheduledTime, setScheduledTime] = useState("19:00");
+  const [paymentTiming, setPaymentTiming] = useState<PaymentTiming>("ONLINE");
   const [paymentMethod, setPaymentMethod] = useState<"PIX" | "CREDITO" | "DEBITO" | "VALE_REFEICAO" | "DINHEIRO">("PIX");
   const [changeFor, setChangeFor] = useState("");
   const [notes, setNotes] = useState("");
@@ -208,6 +213,14 @@ export function CartCheckoutDrawer({
       setError(`Faltam ${formatBRL(missingMin)} para atingir o pedido mínimo de ${zone?.name}.`);
       return;
     }
+    const parsedChangeFor =
+      paymentTiming === "ON_DELIVERY" && paymentMethod === "DINHEIRO" && changeFor.trim()
+        ? Number(changeFor)
+        : 0;
+    if (parsedChangeFor > 0 && parsedChangeFor < totals.total) {
+      setError(`O valor para troco deve ser maior ou igual ao total (${formatBRL(totals.total)}).`);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch("/api/orders", {
@@ -220,6 +233,7 @@ export function CartCheckoutDrawer({
           redeemLoyaltyPoints: canRedeem && redeemPoints,
           couponCode: couponEval?.valid ? couponEval.code : undefined,
           scheduledFor: scheduleMode === "SCHEDULED" ? `Hoje às ${scheduledTime}` : undefined,
+          paymentTiming,
           paymentMethod,
           notes: notes.trim() || undefined,
           delivery:
@@ -232,10 +246,7 @@ export function CartCheckoutDrawer({
                   complement: complement.trim() || undefined,
                   neighborhood: zone.name,
                   reference: reference.trim() || undefined,
-                  changeFor:
-                    paymentMethod === "DINHEIRO" && Number(changeFor) > 0
-                      ? Number(changeFor)
-                      : undefined,
+                  changeFor: parsedChangeFor > 0 ? parsedChangeFor : undefined,
                 }
               : undefined,
           items: items.map((it) => ({
@@ -716,48 +727,128 @@ export function CartCheckoutDrawer({
                 </label>
               )}
 
-              {/* Payment method */}
-              <div className="space-y-2">
+              {/* Payment method (2-section commercial selector) */}
+              <div className="space-y-3">
                 <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   Forma de Pagamento
                 </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: "PIX", label: "PIX (QR na hora)", icon: QrCode },
-                    { id: "CREDITO", label: "Cartão Crédito", icon: CreditCard },
-                    { id: "DEBITO", label: "Cartão Débito", icon: CreditCard },
-                    { id: "VALE_REFEICAO", label: "Vale Refeição", icon: Wallet },
-                    { id: "DINHEIRO", label: "Dinheiro", icon: Wallet },
-                  ].map((pm) => (
+
+                {/* Section 1: Pagar Online Agora */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-[var(--text-muted)]">
+                    Pagar Online Agora
+                  </p>
+                  <div className="space-y-2">
                     <button
-                      key={pm.id}
                       type="button"
-                      onClick={() =>
-                        setPaymentMethod(pm.id as typeof paymentMethod)
-                      }
-                      className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                        paymentMethod === pm.id
+                      onClick={() => {
+                        setPaymentTiming("ONLINE");
+                        setPaymentMethod("PIX");
+                      }}
+                      className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                        paymentTiming === "ONLINE" && paymentMethod === "PIX"
                           ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
-                          : "border-[var(--border-warm)] text-[var(--text-secondary)]"
+                          : "border-[var(--border-warm)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
                       }`}
                     >
-                      <pm.icon className="h-3.5 w-3.5 shrink-0" />
-                      {pm.label}
+                      <QrCode className="h-4 w-4 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold">PIX Instantâneo</p>
+                        <p className="text-[11px] font-normal text-[var(--text-secondary)]">
+                          {paymentGateway?.provider === "MERCADO_PAGO"
+                            ? "Aprovação automática (Mercado Pago)"
+                            : "QR Code & Copia e Cola · Sem taxas"}
+                        </p>
+                      </div>
                     </button>
-                  ))}
+
+                    {paymentGateway?.onlineCardEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentTiming("ONLINE");
+                          setPaymentMethod("CREDITO");
+                        }}
+                        className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                          paymentTiming === "ONLINE" && paymentMethod === "CREDITO"
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                            : "border-[var(--border-warm)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        <CreditCard className="h-4 w-4 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold">Cartão Online (Crédito / Débito)</p>
+                          <p className="text-[11px] font-normal text-[var(--text-secondary)]">
+                            Checkout seguro Mercado Pago
+                          </p>
+                        </div>
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {paymentMethod === "DINHEIRO" && (
-                  <label className="field-label">
-                    Troco para quanto? (R$)
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={changeFor}
-                      onChange={(e) => setChangeFor(e.target.value)}
-                      placeholder="Ex.: 100"
-                      className="input-field font-mono-num normal-case tracking-normal font-normal"
-                    />
-                  </label>
+
+                {/* Section 2: Pagar na Entrega / Retirada */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-[var(--text-muted)]">
+                    {mode === "RETIRADA" ? "Pagar na Retirada" : "Pagar na Entrega"}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: "CREDITO", label: "Crédito (Maquininha)", icon: CreditCard },
+                      { id: "DEBITO", label: "Débito (Maquininha)", icon: CreditCard },
+                      { id: "VALE_REFEICAO", label: "Vale Refeição", icon: Wallet },
+                      { id: "DINHEIRO", label: "Dinheiro", icon: Wallet },
+                    ].map((pm) => {
+                      const active =
+                        paymentTiming === "ON_DELIVERY" && paymentMethod === pm.id;
+                      return (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => {
+                            setPaymentTiming("ON_DELIVERY");
+                            setPaymentMethod(pm.id as typeof paymentMethod);
+                          }}
+                          className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition ${
+                            active
+                              ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                              : "border-[var(--border-warm)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                          }`}
+                        >
+                          <pm.icon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="leading-tight">{pm.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {paymentTiming === "ON_DELIVERY" && paymentMethod === "DINHEIRO" && (
+                  <div className="space-y-1.5 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)]/60 p-3">
+                    <label className="field-label">
+                      Troco para quanto? (R$) — opcional
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={changeFor}
+                        onChange={(e) => setChangeFor(e.target.value)}
+                        placeholder={`Ex.: ${Math.ceil(totals.total / 10) * 10}`}
+                        className="input-field font-mono-num normal-case tracking-normal font-normal"
+                      />
+                    </label>
+                    {changeFor.trim() && Number(changeFor) > 0 && (
+                      Number(changeFor) >= totals.total ? (
+                        <p className="font-mono-num text-xs font-semibold text-[var(--accent-success)]">
+                          Troco a levar: {formatBRL(Number(changeFor) - totals.total)}
+                        </p>
+                      ) : (
+                        <p className="text-xs font-semibold text-[var(--accent-danger)]">
+                          O valor para troco deve ser maior ou igual a {formatBRL(totals.total)}.
+                        </p>
+                      )
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -813,9 +904,14 @@ export function CartCheckoutDrawer({
 
             {step === "BAG" ? (
               <button
+                key="btn-to-checkout"
                 type="button"
                 disabled={missingMin > 0 || !storeSettings.isDeliveryOpen}
-                onClick={() => setStep("CHECKOUT")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setStep("CHECKOUT");
+                }}
                 className="btn-primary h-11 w-full text-sm"
               >
                 {!storeSettings.isDeliveryOpen
@@ -824,6 +920,7 @@ export function CartCheckoutDrawer({
               </button>
             ) : (
               <button
+                key="btn-confirm-order"
                 type="submit"
                 form="checkout-form"
                 disabled={submitting || missingMin > 0}

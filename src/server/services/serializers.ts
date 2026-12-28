@@ -440,6 +440,12 @@ export function serializeOrder(o: {
   status: string;
   paymentStatus: string;
   paymentMethod: string | null;
+  paymentTiming?: string;
+  gatewayProvider?: string | null;
+  gatewayPaymentId?: string | null;
+  gatewayCheckoutUrl?: string | null;
+  gatewayStatus?: string | null;
+  pixExpiresAt?: Date | null;
   splitPaymentsJson: string | null;
   pixPayload: string | null;
   subtotal: unknown;
@@ -502,6 +508,12 @@ export function serializeOrder(o: {
     status: o.status,
     paymentStatus: o.paymentStatus,
     paymentMethod: o.paymentMethod,
+    paymentTiming: o.paymentTiming ?? "ON_DELIVERY",
+    gatewayProvider: o.gatewayProvider ?? null,
+    gatewayPaymentId: o.gatewayPaymentId ?? null,
+    gatewayCheckoutUrl: o.gatewayCheckoutUrl ?? null,
+    gatewayStatus: o.gatewayStatus ?? null,
+    pixExpiresAt: toIso(o.pixExpiresAt ?? null),
     splitPayments,
     pixPayload: o.pixPayload,
     subtotal: toNum(o.subtotal),

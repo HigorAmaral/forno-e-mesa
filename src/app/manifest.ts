@@ -11,6 +11,18 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#F5F5F5",
     theme_color: "#C83226",
     lang: "pt-BR",
+    icons: [
+      {
+        src: "/images/brand/logo-192.png",
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        src: "/images/brand/logo-forno-e-mesa.png",
+        sizes: "512x512",
+        type: "image/png",
+      },
+    ],
     shortcuts: [
       { name: "Cardápio & Delivery", short_name: "Delivery", url: "/" },
       { name: "Encomendas", short_name: "Bolos", url: "/encomendas" },

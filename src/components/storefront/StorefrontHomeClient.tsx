@@ -66,7 +66,7 @@ export function StorefrontHomeClient({
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  const { storeSettings, openStatus, categories, zones, coupons, averageRating, reviewsCount, recentReviews } =
+  const { storeSettings, paymentGateway, openStatus, categories, zones, coupons, averageRating, reviewsCount, recentReviews } =
     initialData;
 
   const currentZone = useMemo(
@@ -154,25 +154,13 @@ export function StorefrontHomeClient({
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div className="flex items-start gap-3.5 sm:items-center">
                 {/* Overlapping bakery crest */}
-                <div className="-mt-9 flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--bg-surface)] bg-[var(--accent-primary)] text-white shadow-sm sm:-mt-10 sm:h-16 sm:w-16">
-                  <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className="h-8 w-8 sm:h-9 sm:w-9">
-                    <path
-                      d="M5 25V15.5C5 9.7 9.92 5 16 5C22.08 5 27 9.7 27 15.5V25H5Z"
-                      stroke="currentColor"
-                      strokeWidth="2.1"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M9.5 21.5C9.5 17.9 12.41 15 16 15C19.59 15 22.5 17.9 22.5 21.5H9.5Z"
-                      fill="currentColor"
-                    />
-                    <path
-                      d="M13.6 17.2L14.9 19.6M16.9 16.9L18.1 19.4"
-                      stroke="var(--accent-primary)"
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                <div className="-mt-9 h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 border-[var(--bg-surface)] bg-[#ca3225] shadow-sm sm:-mt-10 sm:h-16 sm:w-16">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={storeSettings.logoUrl || "/images/brand/logo-forno-e-mesa.png"}
+                    alt={`Logo ${storeSettings.storeName}`}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
 
                 <div className="min-w-0">
@@ -570,6 +558,7 @@ export function StorefrontHomeClient({
 
       <CartCheckoutDrawer
         storeSettings={storeSettings}
+        paymentGateway={paymentGateway}
         zones={zones}
         coupons={coupons}
         crossSellProducts={crossSellProducts}

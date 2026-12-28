@@ -1,45 +1,33 @@
+const DEFAULT_LOGO_URL = "/images/brand/logo-forno-e-mesa.png";
+
 export function BrandLogo({
   storeName = "Forno & Mesa",
   subtitle,
+  logoUrl,
   light = false,
   compact = false,
 }: {
   storeName?: string;
   subtitle?: string;
+  logoUrl?: string | null;
   light?: boolean;
   compact?: boolean;
 }) {
+  const src = logoUrl?.trim() || DEFAULT_LOGO_URL;
+
   return (
     <div className="inline-flex items-center gap-2.5">
       <div
-        className={`flex shrink-0 items-center justify-center rounded-lg bg-[var(--accent-primary)] text-white ${
+        className={`shrink-0 overflow-hidden rounded-lg bg-[#ca3225] shadow-xs ${
           compact ? "h-8 w-8" : "h-10 w-10"
         }`}
       >
-        <svg
-          viewBox="0 0 32 32"
-          fill="none"
-          aria-hidden="true"
-          className={compact ? "h-5 w-5" : "h-6 w-6"}
-        >
-          {/* Oven arch + scored artisan sourdough loaf */}
-          <path
-            d="M5 25V15.5C5 9.7 9.92 5 16 5C22.08 5 27 9.7 27 15.5V25H5Z"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M9.5 21.5C9.5 17.9 12.41 15 16 15C19.59 15 22.5 17.9 22.5 21.5H9.5Z"
-            fill="currentColor"
-          />
-          <path
-            d="M13.6 17.2L14.9 19.6M16.9 16.9L18.1 19.4"
-            stroke="var(--accent-primary)"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-          />
-        </svg>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={src}
+          alt={storeName}
+          className="h-full w-full object-cover"
+        />
       </div>
       <div className="min-w-0 leading-tight">
         <p

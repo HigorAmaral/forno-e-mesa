@@ -37,6 +37,7 @@ export async function runSeed(): Promise<void> {
       city: "São Paulo",
       state: "SP",
       zipCode: "01001-000",
+      logoUrl: "/images/brand/logo-forno-e-mesa.png",
       bannerUrl: "/images/hero/forno-mesa-hero.jpg",
       pixKey: "contato@fornoemesa.com.br",
       pixKeyType: "EMAIL",

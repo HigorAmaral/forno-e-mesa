@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CakeSlice, Flame, Plus } from "lucide-react";
-import { calculateCakeBalanceDue, formatBRL } from "@/lib/domain";
+import { CakeSlice, CheckCircle2, Flame, Plus } from "lucide-react";
+import { calculateCakeBalanceDue, formatBRL, roundMoney } from "@/lib/domain";
 import type { BakeryBatchDto, CakeCustomOrderDto, ProductDto } from "@/lib/types";
 
 export function ProductionClient({
@@ -17,6 +17,13 @@ export function ProductionClient({
   const [batches, setBatches] = useState<BakeryBatchDto[]>(initialBatches);
   const [cakes, setCakes] = useState<CakeCustomOrderDto[]>(initialCakes);
   const [batchForm, setBatchForm] = useState({ productId: String(products[0]?.id ?? ""), plannedQty: "20", bakeTime: "17:00" });
+  const [busyCakeId, setBusyCakeId] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  function flash(msg: string) {
+    setFeedback(msg);
+    setTimeout(() => setFeedback(null), 3200);
+  }
 
   async function refresh() {
     const [bRes, cRes] = await Promise.all([
@@ -50,13 +57,30 @@ export function ProductionClient({
     await refresh();
   }
 
-  async function updateCake(c: CakeCustomOrderDto, status: string) {
-    await fetch("/api/admin/cakes", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: c.id, status }),
-    });
-    await refresh();
+  async function updateCake(
+    c: CakeCustomOrderDto,
+    status: string,
+    depositPaid?: number,
+    msg?: string,
+  ) {
+    setBusyCakeId(c.id);
+    try {
+      const res = await fetch("/api/admin/cakes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: c.id,
+          status,
+          ...(depositPaid !== undefined ? { depositPaid } : {}),
+        }),
+      });
+      if (res.ok) {
+        await refresh();
+        if (msg) flash(msg);
+      }
+    } finally {
+      setBusyCakeId(null);
+    }
   }
 
   return (
@@ -67,6 +91,13 @@ export function ProductionClient({
           Concluir uma fornada repõe automaticamente o estoque do produto com registro auditável.
         </p>
       </div>
+
+      {feedback && (
+        <div className="flex items-center gap-2 rounded-xl bg-[var(--accent-success-soft)] px-4 py-2.5 text-xs font-bold text-[var(--accent-success)]">
+          <CheckCircle2 className="h-4 w-4" />
+          {feedback}
+        </div>
+      )}
 
       {/* Batches */}
       <section className="space-y-4">
@@ -123,12 +154,18 @@ export function ProductionClient({
                 <th>Entrega</th>
                 <th>Valor / Saldo</th>
                 <th>Status</th>
+                <th>Pagamento</th>
                 <th>Ação</th>
               </tr>
             </thead>
             <tbody>
               {cakes.map((c) => {
                 const due = calculateCakeBalanceDue(c.totalPrice, c.depositPaid);
+                const halfDeposit = roundMoney(c.totalPrice * 0.5);
+                const canConfirmDeposit =
+                  c.status !== "CANCELADA" && c.depositPaid < halfDeposit - 0.01;
+                const canSettleFull =
+                  c.status !== "CANCELADA" && c.depositPaid < c.totalPrice - 0.01;
                 return (
                   <tr key={c.id}>
                     <td className="font-mono-num font-bold">{c.code}</td>
@@ -136,15 +173,61 @@ export function ProductionClient({
                       <p className="font-bold">{c.title} ({c.weightKg}kg)</p>
                       <p className="text-[11px] text-[var(--text-muted)]">{c.customerName} · {c.flavor}</p>
                     </td>
-                    <td className="font-mono-num">{c.deliveryDate} {c.deliverySlot}</td>
-                    <td className="font-mono-num text-xs">
+                    <td className="font-mono-num whitespace-nowrap">{c.deliveryDate} {c.deliverySlot}</td>
+                    <td className="font-mono-num text-xs whitespace-nowrap">
                       <p>{formatBRL(c.totalPrice)}</p>
-                      <p className="text-[var(--accent-warning)]">Resta: {formatBRL(due)}</p>
+                      <p className={due <= 0.01 ? "text-[var(--accent-success)] font-semibold" : "text-[var(--accent-warning)]"}>
+                        {due <= 0.01 ? "Quitado" : `Pago: ${formatBRL(c.depositPaid)} · Resta: ${formatBRL(due)}`}
+                      </p>
                     </td>
                     <td><span className="badge bg-[var(--bg-elevated)]">{c.status}</span></td>
                     <td>
+                      <div className="flex flex-wrap gap-1.5">
+                        {canConfirmDeposit && (
+                          <button
+                            type="button"
+                            disabled={busyCakeId === c.id}
+                            onClick={() =>
+                              updateCake(
+                                c,
+                                c.status === "ORCAMENTO" ? "CONFIRMADA" : c.status,
+                                halfDeposit,
+                                `Sinal de 50% (${formatBRL(halfDeposit)}) confirmado em ${c.code}!`,
+                              )
+                            }
+                            className="btn-secondary h-7 px-2 text-[11px] whitespace-nowrap"
+                          >
+                            Confirmar Sinal (50%)
+                          </button>
+                        )}
+                        {canSettleFull && (
+                          <button
+                            type="button"
+                            disabled={busyCakeId === c.id}
+                            onClick={() =>
+                              updateCake(
+                                c,
+                                c.status === "ORCAMENTO" ? "CONFIRMADA" : c.status,
+                                c.totalPrice,
+                                `Encomenda ${c.code} quitada integralmente!`,
+                              )
+                            }
+                            className="btn-primary h-7 px-2 text-[11px] whitespace-nowrap"
+                          >
+                            Quitar Total
+                          </button>
+                        )}
+                        {!canSettleFull && (
+                          <span className="badge bg-[var(--accent-success-soft)] text-[var(--accent-success)]">
+                            Pago 100%
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td>
                       <select
                         value={c.status}
+                        disabled={busyCakeId === c.id}
                         onChange={(e) => updateCake(c, e.target.value)}
                         className="input-field py-1 text-xs"
                       >

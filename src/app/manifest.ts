@@ -2,31 +2,20 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Forno & Mesa — Gestão, Delivery & Cardápio Digital",
+    name: "Forno & Mesa — Delivery, Cardápio & Gestão",
     short_name: "Forno & Mesa",
     description:
-      "Sistema unificado para Cafeteria, Padaria, Confeitaria e Restaurante: ERP, PDV, KDS, Mesas QR, Delivery e Clube de Fidelidade.",
+      "Padaria artesanal, cafeteria e bistrô. Peça delivery, reserve sua mesa ou acompanhe seu pedido em tempo real.",
     start_url: "/",
     display: "standalone",
-    background_color: "#F7F6F3",
-    theme_color: "#181615",
+    background_color: "#FAF7F2",
+    theme_color: "#B8401E",
     lang: "pt-BR",
     shortcuts: [
-      {
-        name: "Painel ERP & PDV",
-        short_name: "ERP",
-        url: "/",
-      },
-      {
-        name: "Cardápio Delivery",
-        short_name: "Delivery",
-        url: "/delivery",
-      },
-      {
-        name: "Clube Fidelidade & Pedidos",
-        short_name: "Minha Conta",
-        url: "/conta",
-      },
+      { name: "Cardápio & Delivery", short_name: "Delivery", url: "/" },
+      { name: "Reservas", short_name: "Reservas", url: "/reservas" },
+      { name: "Encomendas", short_name: "Bolos", url: "/encomendas" },
+      { name: "Minha Conta", short_name: "Conta", url: "/conta" },
     ],
   };
 }

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
+import { CreateOrderSchema } from "@/lib/schemas";
+import { hasAnyRole } from "@/lib/rbac";
 import {
   getServerCustomerSession,
   getServerOperatorSession,
   recordAuditLog,
-} from "@/lib/access-guard";
-import { hasAnyRole } from "@/lib/rbac";
-import { CreateOrderSchema } from "@/lib/schemas";
-import { createOrAppendOrder } from "@/lib/workspace-service";
+} from "@/server/auth/session";
+import { createOrAppendOrder } from "@/server/services/order.service";
 
 const PUBLIC_CHANNELS = new Set(["QR_MESA", "DELIVERY", "RETIRADA"]);
 
@@ -21,8 +21,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const operatorSession = await getServerOperatorSession();
-    const isOperator = operatorSession !== null;
+    const operator = await getServerOperatorSession();
+    const isOperator = operator !== null;
+
     if (!isOperator && !PUBLIC_CHANNELS.has(parsed.data.channel)) {
       return NextResponse.json(
         { error: "Autenticação obrigatória para pedidos internos." },
@@ -32,29 +33,30 @@ export async function POST(request: Request) {
     if (
       isOperator &&
       !PUBLIC_CHANNELS.has(parsed.data.channel) &&
-      !hasAnyRole(operatorSession.role, ["ADMIN", "GERENTE", "CAIXA", "GARCOM"])
+      !hasAnyRole(operator.role, ["ADMIN", "GERENTE", "CAIXA", "GARCOM"])
     ) {
       return NextResponse.json(
-        { error: "Seu perfil não possui permissão para criar pedidos neste canal." },
+        { error: "Seu perfil não tem permissão para lançar pedidos neste canal." },
         { status: 403 },
       );
     }
 
-    const customerSession = !isOperator ? await getServerCustomerSession() : null;
+    const customer = !isOperator ? await getServerCustomerSession() : null;
 
     const order = await createOrAppendOrder(parsed.data, {
       isPublic: !isOperator,
-      customerSessionId: customerSession?.customerId ?? null,
-      operatorName: operatorSession?.name ?? null,
+      customerSessionId: customer?.customerId ?? null,
+      operatorName: operator?.name ?? null,
     });
 
     if (isOperator) {
       await recordAuditLog({
-        actorName: operatorSession.name,
-        actorRole: operatorSession.role,
+        actorName: operator.name,
+        actorRole: operator.role,
         action: "CRIAR_PEDIDO",
         entity: "Order",
-        details: `${order.code} (${order.channel}) · R$ ${order.total.toFixed(2)}`,
+        entityId: order.code,
+        details: `${order.channel} · R$ ${order.total.toFixed(2)}`,
       });
     }
 
@@ -62,13 +64,13 @@ export async function POST(request: Request) {
       {
         order,
         trackingUrl: order.trackingToken
-          ? `/delivery/acompanhar/${order.code}?t=${order.trackingToken}`
+          ? `/acompanhar/${order.code}?t=${order.trackingToken}`
           : null,
       },
       { status: 201 },
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Erro ao registrar pedido.";
-    return NextResponse.json({ error: message }, { status: 400 });
+    const msg = err instanceof Error ? err.message : "Erro ao registrar pedido.";
+    return NextResponse.json({ error: msg }, { status: 400 });
   }
 }

@@ -1,8 +1,8 @@
 {
   "name": "forno-e-mesa",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Sistema unificado de gestão para Padaria, Confeitaria e Restaurante (PDV, Mesas, QR Cardápio Digital, KDS Cozinha, Fornadas, Encomendas e Estoque)",
+  "description": "Plataforma comercial completa de Delivery, Cardápio Digital QR, PDV, Mesas, KDS, Fornadas, Encomendas, Estoque e Financeiro/DRE para Padaria, Confeitaria e Restaurante.",
   "scripts": {
     "dev": "next dev --port 3001",
     "build": "prisma generate && next build",
@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test src/lib/__tests__/*.test.ts",
     "db:generate": "prisma generate",
-    "db:push": "prisma db push"
+    "db:push": "prisma db push",
+    "db:seed": "node --env-file=.env src/server/db/seed-cli.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",

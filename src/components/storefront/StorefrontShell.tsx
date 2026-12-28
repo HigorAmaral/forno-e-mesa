@@ -1,0 +1,179 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  CakeSlice,
+  CalendarDays,
+  Clock,
+  Lock,
+  MapPin,
+  MessageCircle,
+  ShoppingBag,
+  User,
+  UtensilsCrossed,
+} from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { useCart } from "./CartContext";
+import { buildWhatsAppLink, formatBRL } from "@/lib/domain";
+import type { StoreSettingsDto } from "@/lib/types";
+
+export function StorefrontShell({
+  storeSettings,
+  isOpen = true,
+  children,
+}: {
+  storeSettings: StoreSettingsDto;
+  isOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const { count, subtotal, setBagOpen } = useCart();
+
+  const navItems = [
+    { href: "/", label: "Cardápio", icon: UtensilsCrossed },
+    { href: "/reservas", label: "Reservas", icon: CalendarDays },
+    { href: "/encomendas", label: "Encomendas", icon: CakeSlice },
+    { href: "/conta", label: "Minha Conta", icon: User },
+  ];
+
+  const waUrl = buildWhatsAppLink(
+    storeSettings.whatsapp || storeSettings.phone,
+    `Olá ${storeSettings.storeName}! Gostaria de tirar uma dúvida.`,
+  );
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-warm)] bg-[var(--bg-surface)]/92 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <Link href="/" className="shrink-0">
+            <BrandLogo
+              storeName={storeSettings.storeName}
+              subtitle={isOpen ? "Aberto para pedidos" : "Fechado agora"}
+              compact
+            />
+          </Link>
+
+          <nav aria-label="Navegação principal" className="hidden items-center gap-1 md:flex">
+            {navItems.map((item) => {
+              const active = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                    active
+                      ? "bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <item.icon className="h-3.5 w-3.5" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold sm:inline-flex ${
+                isOpen
+                  ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
+                  : "bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isOpen ? "bg-[var(--accent-success)]" : "bg-[var(--accent-danger)]"
+                }`}
+              />
+              {isOpen ? "Aberto" : "Pausado"}
+            </span>
+
+            <ThemeToggle />
+
+            <button
+              type="button"
+              onClick={() => setBagOpen(true)}
+              aria-label="Abrir sacola"
+              className="btn-primary h-9 px-3 text-xs sm:px-3.5"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              <span className="hidden sm:inline">Sacola</span>
+              <span className="font-mono-num rounded-md bg-white/20 px-1.5 py-0.5 text-[11px]">
+                {count > 0 ? `${count} · ${formatBRL(subtotal)}` : "0"}
+              </span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 pb-24 md:pb-12">{children}</main>
+
+      <footer className="border-t border-[var(--border-warm)] bg-[var(--bg-surface)] pb-20 md:pb-8">
+        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:grid-cols-3 sm:px-6">
+          <div className="space-y-2">
+            <BrandLogo storeName={storeSettings.storeName} compact />
+            <p className="text-xs text-[var(--text-secondary)]">{storeSettings.slogan}</p>
+          </div>
+          <div className="space-y-1.5 text-xs text-[var(--text-secondary)]">
+            <p className="flex items-center gap-2">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              {storeSettings.address} · {storeSettings.city}/{storeSettings.state}
+            </p>
+            <p className="flex items-center gap-2">
+              <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              {storeSettings.openingHoursText}
+            </p>
+            {waUrl && (
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-success)] hover:underline"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                Atendimento via WhatsApp
+              </a>
+            )}
+          </div>
+          <div className="flex flex-col justify-between gap-2 text-xs text-[var(--text-muted)] sm:items-end">
+            <p>Pagamentos: PIX instantâneo, Cartão, VR e Dinheiro</p>
+            <Link
+              href="/admin/login"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-warm)] px-3 py-1.5 font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            >
+              <Lock className="h-3 w-3" />
+              Acesso da Equipe
+            </Link>
+          </div>
+        </div>
+      </footer>
+
+      {/* Mobile Bottom Dock */}
+      <nav
+        aria-label="Menu mobile"
+        className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md md:hidden"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-4 gap-1 px-2 pt-2">
+          {navItems.map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition ${
+                  active ? "text-[var(--accent-primary)]" : "text-[var(--text-muted)]"
+                }`}
+              >
+                <item.icon className="h-4 w-4" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

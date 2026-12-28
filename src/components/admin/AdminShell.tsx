@@ -1,0 +1,438 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  Boxes,
+  ChefHat,
+  ClipboardList,
+  Croissant,
+  ExternalLink,
+  Landmark,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Power,
+  RefreshCw,
+  Search,
+  Settings,
+  ShoppingCart,
+  Tag,
+  Users,
+  UtensilsCrossed,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { ADMIN_SECTION_ROUTES, canAccessSection, ROLE_LABELS, type AdminSectionId } from "@/lib/rbac";
+import type { OperatorSessionDto } from "@/lib/types";
+
+const NAV_ITEMS: Array<{ id: AdminSectionId; label: string; icon: typeof LayoutDashboard }> = [
+  { id: "dashboard", label: "Visão Geral", icon: LayoutDashboard },
+  { id: "pedidos", label: "Gestor de Pedidos", icon: ClipboardList },
+  { id: "pdv", label: "PDV Balcão", icon: ShoppingCart },
+  { id: "kds", label: "KDS Cozinha", icon: ChefHat },
+  { id: "mesas", label: "Mesas & Reservas", icon: UtensilsCrossed },
+  { id: "cardapio", label: "Cardápio & Adicionais", icon: Tag },
+  { id: "producao", label: "Fornadas & Bolos", icon: Croissant },
+  { id: "estoque", label: "Estoque & Caixa", icon: Boxes },
+  { id: "financeiro", label: "Financeiro & DRE", icon: Landmark },
+  { id: "clientes", label: "Clientes & Cupons", icon: Users },
+  { id: "configuracoes", label: "Configurações", icon: Settings },
+];
+
+function playBeep() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(680, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(920, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.32);
+  } catch {
+    // optional sound
+  }
+}
+
+export function AdminShell({
+  session,
+  storeName,
+  initialDeliveryOpen,
+  children,
+}: {
+  session: OperatorSessionDto;
+  storeName: string;
+  initialDeliveryOpen: boolean;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [deliveryOpen, setDeliveryOpen] = useState(initialDeliveryOpen);
+  const [togglingDelivery, setTogglingDelivery] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [liveConnected, setLiveConnected] = useState(false);
+  const [liveToast, setLiveToast] = useState<string | null>(null);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState("");
+  const [switchPinOpen, setSwitchPinOpen] = useState(false);
+  const [switchPin, setSwitchPin] = useState("");
+  const [switchErr, setSwitchErr] = useState<string | null>(null);
+
+  const allowedNav = NAV_ITEMS.filter((it) => canAccessSection(session.role, it.id));
+  const canToggleStore = session.role === "ADMIN" || session.role === "GERENTE";
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+      if (e.key === "Escape") {
+        setCmdOpen(false);
+        setSwitchPinOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    const es = new EventSource("/api/events/stream");
+    es.onopen = () => setLiveConnected(true);
+    es.addEventListener("connected", () => setLiveConnected(true));
+    es.addEventListener("update", (ev: MessageEvent) => {
+      setLiveConnected(true);
+      try {
+        const data = JSON.parse(ev.data) as { type: string; summary?: string };
+        if (data.type === "order.created" || data.type === "table.updated" || data.type === "reservation.created") {
+          if (soundEnabled) playBeep();
+          if (data.summary) {
+            setLiveToast(data.summary);
+            setTimeout(() => setLiveToast(null), 5000);
+          }
+        }
+        window.dispatchEvent(new CustomEvent("fm-sse-update", { detail: data }));
+      } catch {
+        // ignore parse error
+      }
+    });
+    es.onerror = () => {
+      if (es.readyState !== EventSource.OPEN) {
+        setLiveConnected(false);
+      }
+    };
+    return () => es.close();
+  }, [soundEnabled]);
+
+  async function toggleDelivery() {
+    if (!canToggleStore || togglingDelivery) return;
+    setTogglingDelivery(true);
+    try {
+      const next = !deliveryOpen;
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isDeliveryOpen: next }),
+      });
+      if (res.ok) setDeliveryOpen(next);
+    } finally {
+      setTogglingDelivery(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/operator", { method: "DELETE" });
+    router.replace("/admin/login");
+    router.refresh();
+  }
+
+  async function handleSwitchOperator(e: React.FormEvent) {
+    e.preventDefault();
+    setSwitchErr(null);
+    const res = await fetch("/api/auth/operator", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: switchPin }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setSwitchErr(json.error ?? "PIN inválido.");
+      return;
+    }
+    setSwitchPinOpen(false);
+    setSwitchPin("");
+    window.location.reload();
+  }
+
+  const filteredCmd = allowedNav.filter((it) =>
+    it.label.toLowerCase().includes(cmdQuery.trim().toLowerCase()),
+  );
+
+  return (
+    <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Mobile overlay */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-[var(--bg-shell)] text-stone-100 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
+          <Link href="/admin" onClick={() => setSidebarOpen(false)}>
+            <BrandLogo storeName={storeName} subtitle="Backoffice v2" light compact />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="rounded-lg p-1.5 text-stone-300 hover:bg-white/10 lg:hidden"
+            aria-label="Fechar menu"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+          {allowedNav.map((item) => {
+            const href = ADMIN_SECTION_ROUTES[item.id];
+            const active =
+              item.id === "dashboard" ? pathname === "/admin" : pathname.startsWith(href);
+            return (
+              <Link
+                key={item.id}
+                href={href}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                  active
+                    ? "bg-[var(--accent-primary)] text-white shadow-sm"
+                    : "text-stone-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <item.icon className="h-4 w-4 shrink-0" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="space-y-2 border-t border-white/10 p-3">
+          <Link
+            href="/"
+            target="_blank"
+            className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-xs font-semibold text-stone-300 hover:bg-white/10 hover:text-white"
+          >
+            <span>Abrir Vitrine</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 p-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-white">{session.name}</p>
+              <p className="text-[10px] uppercase tracking-wider text-amber-300">
+                {ROLE_LABELS[session.role]}
+              </p>
+            </div>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => setSwitchPinOpen(true)}
+                title="Trocar operador (PIN)"
+                className="rounded-lg p-1.5 text-stone-300 hover:bg-white/10 hover:text-white"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sair"
+                className="rounded-lg p-1.5 text-stone-300 hover:bg-red-500/20 hover:text-red-300"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-[var(--border-warm)] bg-[var(--bg-surface)]/95 px-4 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="btn-secondary h-9 w-9 p-0 lg:hidden"
+              aria-label="Abrir menu"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="btn-secondary hidden h-9 gap-2 px-3 text-xs text-[var(--text-muted)] sm:inline-flex"
+            >
+              <Search className="h-3.5 w-3.5" />
+              Navegação rápida...
+              <kbd className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold sm:inline-flex ${
+                liveConnected
+                  ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
+                  : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  liveConnected ? "bg-[var(--accent-success)]" : "bg-[var(--text-muted)]"
+                }`}
+              />
+              {liveConnected ? "Tempo real" : "Reconectando"}
+            </span>
+
+            {canToggleStore && (
+              <button
+                type="button"
+                disabled={togglingDelivery}
+                onClick={toggleDelivery}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
+                  deliveryOpen
+                    ? "border-[var(--accent-success)]/40 bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
+                    : "border-[var(--accent-danger)]/40 bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]"
+                }`}
+              >
+                <Power className="h-3.5 w-3.5" />
+                {deliveryOpen ? "Delivery Aberto" : "Delivery Pausado"}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((s) => !s)}
+              title={soundEnabled ? "Silenciar alertas" : "Ativar som de novos pedidos"}
+              className="btn-secondary h-9 w-9 p-0"
+            >
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-[var(--text-muted)]" />}
+            </button>
+
+            <ThemeToggle />
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
+      </div>
+
+      {/* Command Palette */}
+      {cmdOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 p-4 pt-20 backdrop-blur-xs"
+          onClick={() => setCmdOpen(false)}
+        >
+          <div role="dialog" aria-modal="true" aria-label="Navegação rápida" className="surface-card animate-modal w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 border-b border-[var(--border-warm)] px-4 py-3">
+              <Search className="h-4 w-4 text-[var(--text-muted)]" />
+              <input
+                autoFocus
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                placeholder="Ir para módulo..."
+                className="w-full bg-transparent text-sm outline-none"
+              />
+            </div>
+            <div className="max-h-72 overflow-y-auto p-2">
+              {filteredCmd.map((it) => (
+                <button
+                  key={it.id}
+                  type="button"
+                  onClick={() => {
+                    setCmdOpen(false);
+                    setCmdQuery("");
+                    router.push(ADMIN_SECTION_ROUTES[it.id]);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-[var(--bg-elevated)]"
+                >
+                  <it.icon className="h-4 w-4 text-[var(--accent-primary)]" />
+                  {it.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Operator Switch Modal */}
+      {switchPinOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setSwitchPinOpen(false)}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Trocar Operador"
+            onSubmit={handleSwitchOperator}
+            onClick={(e) => e.stopPropagation()}
+            className="surface-card animate-modal w-full max-w-xs space-y-4 p-5"
+          >
+            <h3 className="font-display text-lg font-bold">Trocar Operador</h3>
+            <p className="text-xs text-[var(--text-secondary)]">Digite o PIN do próximo operador:</p>
+            <input
+              autoFocus
+              type="password"
+              inputMode="numeric"
+              required
+              value={switchPin}
+              onChange={(e) => setSwitchPin(e.target.value)}
+              className="input-field font-mono-num text-center text-lg tracking-[0.35em]"
+            />
+            {switchErr && <p className="text-xs font-semibold text-[var(--accent-danger)]">{switchErr}</p>}
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setSwitchPinOpen(false)} className="btn-secondary flex-1 py-2 text-xs">
+                Cancelar
+              </button>
+              <button type="submit" className="btn-primary flex-1 py-2 text-xs">
+                Trocar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {liveToast && (
+        <div
+          role="alert"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-2xl bg-[var(--accent-primary)] px-4 py-3 text-xs font-bold text-white shadow-2xl"
+        >
+          <ClipboardList className="h-4 w-4" />
+          <span>{liveToast}</span>
+          <Link href="/admin/pedidos" className="rounded-lg bg-white/20 px-2 py-1 hover:bg-white/30">
+            Ver
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -8,54 +8,130 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model StoreSettings {
+  id                   Int      @id @default(1)
+  storeName            String   @default("Forno & Mesa")
+  slogan               String   @default("Padaria Artesanal, Cafeteria & Bistrô")
+  cnpj                 String?
+  phone                String   @default("(11) 99999-0000")
+  whatsapp             String   @default("5511999990000")
+  email                String   @default("contato@fornoemesa.com.br")
+  address              String   @default("Rua das Flores, 240 — Centro")
+  city                 String   @default("São Paulo")
+  state                String   @default("SP")
+  zipCode              String   @default("01001-000")
+  logoUrl              String?
+  bannerUrl            String   @default("/images/hero/forno-mesa-hero.jpg")
+  pixKey               String   @default("contato@fornoemesa.com.br")
+  pixKeyType           String   @default("EMAIL") // CPF | CNPJ | EMAIL | PHONE | RANDOM
+  pixMerchantName      String   @default("FORNO E MESA LTDA")
+  pixMerchantCity      String   @default("SAO PAULO")
+  openingHoursText     String   @default("Ter–Dom · 07:00 às 22:00")
+  businessHoursJson    String   @default("{}")
+  isDeliveryOpen       Boolean  @default(true)
+  isPickupOpen         Boolean  @default(true)
+  closedMessage        String?
+  autoAcceptOrders     Boolean  @default(false)
+  defaultPrepMinutes   Int      @default(20)
+  dailyGoal            Decimal  @default(2500) @db.Decimal(10, 2)
+  defaultServiceFeePct Decimal  @default(10) @db.Decimal(5, 2)
+  freeDeliveryAbove    Decimal  @default(150) @db.Decimal(10, 2)
+  creditCardFeePct     Decimal  @default(3.2) @db.Decimal(5, 2)
+  debitCardFeePct      Decimal  @default(1.6) @db.Decimal(5, 2)
+  loyaltyPointsPerReal Decimal  @default(0.1) @db.Decimal(6, 3)
+  loyaltyRedeemPoints  Int      @default(10)
+  loyaltyRedeemValue   Decimal  @default(15) @db.Decimal(10, 2)
+  updatedAt            DateTime @updatedAt
+}
+
 model Category {
-  id        Int       @id @default(autoincrement())
-  name      String
-  slug      String    @unique
-  sector    String    // PADARIA | CONFEITARIA | RESTAURANTE | BEBIDAS
-  sortOrder Int       @default(0)
-  products  Product[]
+  id          Int       @id @default(autoincrement())
+  name        String
+  slug        String    @unique
+  description String?
+  sector      String    // PADARIA | CONFEITARIA | RESTAURANTE | BEBIDAS | COMBOS
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  products    Product[]
+  createdAt   DateTime  @default(now())
 
   @@index([sector])
+  @@index([isActive, sortOrder])
 }
 
 model Product {
-  id              Int          @id @default(autoincrement())
-  sku             String       @unique
+  id              Int             @id @default(autoincrement())
+  sku             String          @unique
   name            String
+  slug            String          @unique
   description     String
   imageUrl        String?
-  price           Float
-  unit            String       @default("UN") // UN | KG | FATIA | PORCAO
-  prepStation     String       @default("BALCAO") // BALCAO | FORNO | CONFEITARIA | COZINHA | BAR
-  prepTimeMinutes Int          @default(5)
-  isAvailable     Boolean      @default(true)
-  isFeatured      Boolean      @default(false)
-  trackStock      Boolean      @default(true)
-  stockQty        Float        @default(0)
-  minStockQty     Float        @default(5)
+  price           Decimal         @db.Decimal(10, 2)
+  compareAtPrice  Decimal?        @db.Decimal(10, 2)
+  unit            String          @default("UN") // UN | KG | FATIA | PORCAO | COMBO
+  prepStation     String          @default("BALCAO") // BALCAO | FORNO | CONFEITARIA | COZINHA | BAR
+  prepTimeMinutes Int             @default(8)
+  tags            String[]        @default([])
+  isAvailable     Boolean         @default(true)
+  isFeatured      Boolean         @default(false)
+  showInDelivery  Boolean         @default(true)
+  showInMenu      Boolean         @default(true)
+  trackStock      Boolean         @default(true)
+  stockQty        Decimal         @default(0) @db.Decimal(10, 3)
+  minStockQty     Decimal         @default(5) @db.Decimal(10, 3)
   categoryId      Int
-  category        Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  category        Category        @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  modifierGroups  ModifierGroup[]
   recipeItems     RecipeItem[]
   orderItems      OrderItem[]
   batches         BakeryBatch[]
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  stockMovements  StockMovement[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
   @@index([categoryId])
   @@index([prepStation])
+  @@index([isAvailable, showInDelivery])
+}
+
+model ModifierGroup {
+  id          Int              @id @default(autoincrement())
+  productId   Int
+  product     Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  required    Boolean          @default(false)
+  minSelect   Int              @default(0)
+  maxSelect   Int              @default(1)
+  sortOrder   Int              @default(0)
+  options     ModifierOption[]
+
+  @@index([productId])
+}
+
+model ModifierOption {
+  id          Int           @id @default(autoincrement())
+  groupId     Int
+  group       ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name        String
+  priceDelta  Decimal       @default(0) @db.Decimal(10, 2)
+  isAvailable Boolean       @default(true)
+  sortOrder   Int           @default(0)
+
+  @@index([groupId])
 }
 
 model Ingredient {
-  id           Int          @id @default(autoincrement())
-  name         String       @unique
-  unit         String       // KG | L | UN | G | ML
-  currentQty   Float        @default(0)
-  minQty       Float        @default(1)
-  costPerUnit  Float        @default(0)
+  id           Int             @id @default(autoincrement())
+  name         String          @unique
+  unit         String          // KG | L | UN | G | ML
+  currentQty   Decimal         @default(0) @db.Decimal(10, 3)
+  minQty       Decimal         @default(1) @db.Decimal(10, 3)
+  costPerUnit  Decimal         @default(0) @db.Decimal(10, 2)
   supplierName String?
   recipeItems  RecipeItem[]
-  updatedAt    DateTime     @updatedAt
+  movements    StockMovement[]
+  updatedAt    DateTime        @updatedAt
 }
 
 model RecipeItem {
@@ -64,101 +140,242 @@ model RecipeItem {
   product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
   ingredientId Int
   ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
-  qtyRequired  Float
+  qtyRequired  Decimal    @db.Decimal(10, 4)
 
   @@unique([productId, ingredientId])
 }
 
-model DiningTable {
-  id             Int                @id @default(autoincrement())
-  number         Int                @unique
-  name           String
-  area           String             @default("SALAO") // SALAO | VARANDA | BALCAO
-  capacity       Int                @default(4)
-  status         String             @default("LIVRE") // LIVRE | OCUPADA | RESERVADA | CONTA
-  qrToken        String             @unique
-  waiterCalledAt DateTime?
-  orders         Order[]
-  reservations   TableReservation[]
-}
+model StockMovement {
+  id           Int         @id @default(autoincrement())
+  ingredientId Int?
+  ingredient   Ingredient? @relation(fields: [ingredientId], references: [id], onDelete: SetNull)
+  productId    Int?
+  product      Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+  type         String      // ENTRADA | VENDA | PERDA | AJUSTE | FORNADA | ESTORNO
+  qtyDelta     Decimal     @db.Decimal(10, 3)
+  unitCost     Decimal?    @db.Decimal(10, 2)
+  reason       String
+  actorName    String      @default("Sistema")
+  createdAt    DateTime    @default(now())
 
-model Order {
-  id            Int              @id @default(autoincrement())
-  code          String           @unique
-  channel       String           @default("PDV_BALCAO") // PDV_BALCAO | MESA | QR_MESA | ENCOMENDA
-  status        String           @default("ABERTO") // ABERTO | EM_PREPARO | PRONTO | ENTREGUE | PAGO | CANCELADO
-  tableId       Int?
-  table         DiningTable?     @relation(fields: [tableId], references: [id], onDelete: SetNull)
-  customerId    Int?
-  customer      CustomerProfile? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  customerName  String?
-  customerPhone String?
-  paymentMethod String?      // DINHEIRO | PIX | CREDITO | DEBITO | MISTO
-  subtotal      Float        @default(0)
-  discount      Float        @default(0)
-  serviceFee    Float        @default(0)
-  total         Float        @default(0)
-  notes         String?
-  paidAt        DateTime?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  items         OrderItem[]
-
-  // Delivery / Retirada / Pagamento Misto / Agendamento
-  deliveryFee          Float     @default(0)
-  deliveryStatus       String?   // RECEBIDO | EM_PREPARO | PRONTO | SAIU_ENTREGA | ENTREGUE | CANCELADO
-  deliveryAddress      String?
-  deliveryNeighborhood String?
-  deliveryReference    String?
-  deliveryZoneId       Int?
-  deliveryZone         DeliveryZone? @relation(fields: [deliveryZoneId], references: [id], onDelete: SetNull)
-  courierName          String?
-  changeFor            Float?
-  estimatedMinutes     Int?
-  trackingToken        String?   @unique
-  dispatchedAt         DateTime?
-  deliveredAt          DateTime?
-  scheduledFor         String?
-  couponCode           String?
-  splitPayments        String?
-  operatorName         String?
-  review               OrderReview?
-
-  @@index([status])
-  @@index([channel])
-  @@index([tableId])
+  @@index([ingredientId])
+  @@index([productId])
   @@index([createdAt])
-  @@index([deliveryStatus])
 }
 
 model DeliveryZone {
-  id          Int      @id @default(autoincrement())
-  name        String   @unique
-  fee         Float    @default(6)
-  etaMinutes  Int      @default(35)
-  minOrder    Float    @default(25)
-  isActive    Boolean  @default(true)
-  orders      Order[]
-  createdAt   DateTime @default(now())
+  id            Int      @id @default(autoincrement())
+  name          String   @unique
+  fee           Decimal  @default(6) @db.Decimal(10, 2)
+  courierPayout Decimal  @default(5) @db.Decimal(10, 2)
+  etaMinutes    Int      @default(35)
+  minOrder      Decimal  @default(25) @db.Decimal(10, 2)
+  isActive      Boolean  @default(true)
+  orders        Order[]
+  createdAt     DateTime @default(now())
+}
+
+model Courier {
+  id         Int      @id @default(autoincrement())
+  name       String
+  phone      String
+  vehicle    String   @default("MOTO") // MOTO | BIKE | CARRO
+  plate      String?
+  defaultFee Decimal  @default(5) @db.Decimal(10, 2)
+  isActive   Boolean  @default(true)
+  orders     Order[]
+  createdAt  DateTime @default(now())
+
+  @@index([isActive])
+}
+
+model DiningTable {
+  id              Int                @id @default(autoincrement())
+  number          Int                @unique
+  name            String
+  area            String             @default("SALAO") // SALAO | VARANDA | BALCAO
+  capacity        Int                @default(4)
+  status          String             @default("LIVRE") // LIVRE | OCUPADA | RESERVADA | CONTA
+  qrToken         String             @unique
+  waiterCalledAt  DateTime?
+  billRequestedAt DateTime?
+  orders          Order[]
+  reservations    TableReservation[]
+}
+
+model TableReservation {
+  id                      Int          @id @default(autoincrement())
+  code                    String       @unique
+  tableId                 Int?
+  table                   DiningTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  customerName            String
+  customerPhone           String
+  customerPhoneNormalized String
+  partySize               Int          @default(2)
+  reservedFor             String
+  status                  String       @default("CONFIRMADA") // PENDENTE | CONFIRMADA | SENTADA | CANCELADA | CONCLUIDA | NAO_COMPARECEU
+  notes                   String?
+  createdAt               DateTime     @default(now())
+
+  @@index([status])
+  @@index([reservedFor])
+  @@index([customerPhoneNormalized])
+}
+
+model CustomerProfile {
+  id              Int               @id @default(autoincrement())
+  name            String
+  phone           String            @unique
+  phoneNormalized String            @unique
+  email           String?
+  favoriteItem    String?
+  loyaltyPoints   Int               @default(0)
+  totalSpent      Decimal           @default(0) @db.Decimal(10, 2)
+  visitsCount     Int               @default(0)
+  notes           String?
+  pinHash         String?
+  addresses       CustomerAddress[]
+  orders          Order[]
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+}
+
+model CustomerAddress {
+  id           Int             @id @default(autoincrement())
+  customerId   Int
+  customer     CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  label        String          @default("Casa")
+  zipCode      String?
+  street       String
+  number       String
+  complement   String?
+  neighborhood String
+  reference    String?
+  zoneId       Int?
+  isDefault    Boolean         @default(false)
+  createdAt    DateTime        @default(now())
+
+  @@index([customerId])
+}
+
+model Order {
+  id                      Int                @id @default(autoincrement())
+  code                    String             @unique
+  channel                 String             @default("PDV_BALCAO") // PDV_BALCAO | MESA | QR_MESA | DELIVERY | RETIRADA | ENCOMENDA
+  status                  String             @default("ABERTO") // AGUARDANDO_CONFIRMACAO | ABERTO | EM_PREPARO | PRONTO | ENTREGUE | CANCELADO
+  paymentStatus           String             @default("PENDENTE") // PENDENTE | PAGO | PARCIAL | ESTORNADO
+  paymentMethod           String?            // DINHEIRO | PIX | CREDITO | DEBITO | VALE_REFEICAO | MISTO
+  splitPaymentsJson       String?
+  pixPayload              String?
+  subtotal                Decimal            @default(0) @db.Decimal(10, 2)
+  discount                Decimal            @default(0) @db.Decimal(10, 2)
+  serviceFee              Decimal            @default(0) @db.Decimal(10, 2)
+  deliveryFee             Decimal            @default(0) @db.Decimal(10, 2)
+  total                   Decimal            @default(0) @db.Decimal(10, 2)
+  loyaltyPointsRedeemed   Int                @default(0)
+  loyaltyPointsEarned     Int                @default(0)
+  tableId                 Int?
+  table                   DiningTable?       @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  customerId              Int?
+  customer                CustomerProfile?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName            String?
+  customerPhone           String?
+  customerPhoneNormalized String?
+  deliveryStatus          String?            // AGUARDANDO_CONFIRMACAO | CONFIRMADO | EM_PREPARO | PRONTO | SAIU_ENTREGA | ENTREGUE | CANCELADO
+  deliveryZoneId          Int?
+  deliveryZone            DeliveryZone?      @relation(fields: [deliveryZoneId], references: [id], onDelete: SetNull)
+  courierId               Int?
+  courier                 Courier?           @relation(fields: [courierId], references: [id], onDelete: SetNull)
+  courierName             String?
+  courierFee              Decimal            @default(0) @db.Decimal(10, 2)
+  courierPaid             Boolean            @default(false)
+  deliveryZipCode         String?
+  deliveryAddress         String?
+  deliveryNumber          String?
+  deliveryComplement      String?
+  deliveryNeighborhood    String?
+  deliveryReference       String?
+  changeFor               Decimal?           @db.Decimal(10, 2)
+  estimatedMinutes        Int?
+  trackingToken           String?            @unique
+  scheduledFor            String?
+  couponCode              String?
+  cancelReason            String?
+  notes                   String?
+  operatorName            String?
+  confirmedAt             DateTime?
+  readyAt                 DateTime?
+  dispatchedAt            DateTime?
+  deliveredAt             DateTime?
+  paidAt                  DateTime?
+  canceledAt              DateTime?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+  items                   OrderItem[]
+  events                  OrderStatusEvent[]
+  review                  OrderReview?
+
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([channel])
+  @@index([tableId])
+  @@index([customerId])
+  @@index([courierId, courierPaid])
+  @@index([deliveryStatus])
+  @@index([createdAt])
 }
 
 model OrderItem {
-  id          Int      @id @default(autoincrement())
-  orderId     Int
-  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId   Int?
-  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
-  productName String
-  prepStation String   @default("BALCAO")
-  qty         Float
-  unitPrice   Float
-  totalPrice  Float
-  itemStatus  String   @default("PENDENTE") // PENDENTE | PREPARANDO | PRONTO | ENTREGUE
-  notes       String?
+  id             Int      @id @default(autoincrement())
+  orderId        Int
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      Int?
+  product        Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName    String
+  prepStation    String   @default("BALCAO")
+  qty            Decimal  @db.Decimal(10, 3)
+  unitPrice      Decimal  @db.Decimal(10, 2)
+  modifiersTotal Decimal  @default(0) @db.Decimal(10, 2)
+  totalPrice     Decimal  @db.Decimal(10, 2)
+  itemStatus     String   @default("PENDENTE") // PENDENTE | PREPARANDO | PRONTO | ENTREGUE | CANCELADO
+  notes          String?
+  modifiersJson  String?
 
   @@index([orderId])
   @@index([prepStation])
   @@index([itemStatus])
+}
+
+model OrderStatusEvent {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    String
+  label     String
+  actorName String   @default("Sistema")
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model PromoCoupon {
+  id                Int       @id @default(autoincrement())
+  code              String    @unique
+  label             String
+  type              String    @default("PERCENT") // PERCENT | FIXED | FREE_DELIVERY
+  value             Decimal   @default(0) @db.Decimal(10, 2)
+  maxDiscount       Decimal?  @db.Decimal(10, 2)
+  minOrder          Decimal   @default(0) @db.Decimal(10, 2)
+  applicableChannel String    @default("ALL") // ALL | DELIVERY | RETIRADA
+  firstOrderOnly    Boolean   @default(false)
+  maxUses           Int?
+  usageCount        Int       @default(0)
+  expiresAt         DateTime?
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+
+  @@index([isActive, code])
 }
 
 model BakeryBatch {
@@ -166,8 +383,8 @@ model BakeryBatch {
   productId   Int
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   productName String
-  plannedQty  Float
-  producedQty Float    @default(0)
+  plannedQty  Decimal  @db.Decimal(10, 3)
+  producedQty Decimal  @default(0) @db.Decimal(10, 3)
   status      String   @default("AGENDADA") // AGENDADA | NO_FORNO | PRONTA
   bakeTime    String
   notes       String?
@@ -177,31 +394,36 @@ model BakeryBatch {
 }
 
 model CakeCustomOrder {
-  id           Int      @id @default(autoincrement())
-  code         String   @unique
-  customerName String
-  customerPhone String
-  title        String
-  weightKg     Float
-  flavor       String
-  filling      String
-  themeNotes   String?
-  deliveryDate String
-  deliverySlot String   @default("14:00")
-  totalPrice   Float
-  depositPaid  Float    @default(0)
-  status       String   @default("CONFIRMADA") // ORCAMENTO | CONFIRMADA | PRODUCAO | PRONTA | ENTREGUE
-  createdAt    DateTime @default(now())
+  id                      Int      @id @default(autoincrement())
+  code                    String   @unique
+  customerName            String
+  customerPhone           String
+  customerPhoneNormalized String
+  title                   String
+  weightKg                Decimal  @db.Decimal(6, 2)
+  flavor                  String
+  filling                 String
+  themeNotes              String?
+  deliveryDate            String
+  deliverySlot            String   @default("14:00")
+  totalPrice              Decimal  @db.Decimal(10, 2)
+  depositPaid             Decimal  @default(0) @db.Decimal(10, 2)
+  status                  String   @default("CONFIRMADA") // ORCAMENTO | CONFIRMADA | PRODUCAO | PRONTA | ENTREGUE | CANCELADA
+  createdAt               DateTime @default(now())
 
   @@index([status])
+  @@index([customerPhoneNormalized])
 }
 
 model CashRegisterSession {
   id             Int            @id @default(autoincrement())
   openedBy       String         @default("Operador Caixa")
-  openingAmount  Float          @default(200)
-  expectedAmount Float          @default(200)
-  closingAmount  Float?
+  closedBy       String?
+  openingAmount  Decimal        @default(200) @db.Decimal(10, 2)
+  expectedAmount Decimal        @default(200) @db.Decimal(10, 2)
+  closingAmount  Decimal?       @db.Decimal(10, 2)
+  difference     Decimal?       @db.Decimal(10, 2)
+  notes          String?
   status         String         @default("ABERTO") // ABERTO | FECHADO
   openedAt       DateTime       @default(now())
   closedAt       DateTime?
@@ -212,49 +434,23 @@ model CashMovement {
   id            Int                 @id @default(autoincrement())
   sessionId     Int
   session       CashRegisterSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  type          String              // VENDA | SANGRIA | SUPRIMENTO
+  type          String              // VENDA | SANGRIA | SUPRIMENTO | ESTORNO
   paymentMethod String              @default("DINHEIRO")
-  amount        Float
+  amount        Decimal             @db.Decimal(10, 2)
   description   String
+  actorName     String              @default("Sistema")
   createdAt     DateTime            @default(now())
 
   @@index([sessionId])
 }
 
-model CustomerProfile {
-  id                  Int      @id @default(autoincrement())
-  name                String
-  phone               String   @unique
-  email               String?
-  favoriteItem        String?
-  loyaltyPoints       Int      @default(0)
-  totalSpent          Float    @default(0)
-  visitsCount         Int      @default(0)
-  notes               String?
-  pinHash             String?
-  defaultAddress      String?
-  defaultNeighborhood String?
-  defaultReference    String?
-  orders              Order[]
-  createdAt           DateTime @default(now())
-}
-
-model ShiftNote {
-  id        Int      @id @default(autoincrement())
-  author    String
-  content   String
-  priority  String   @default("NORMAL") // NORMAL | IMPORTANTE
-  isDone    Boolean  @default(false)
-  createdAt DateTime @default(now())
-}
-
 model FinancialEntry {
   id            Int       @id @default(autoincrement())
   type          String    // RECEITA | DESPESA
-  category      String    // FORNECEDOR | ALUGUEL | FOLHA | ENERGIA | IMPOSTOS | VENDAS_EXTRA | OUTROS
+  category      String    // FORNECEDOR | ALUGUEL | FOLHA | ENERGIA | IMPOSTOS | VENDAS_EXTRA | ENTREGADORES | OUTROS
   description   String
   counterparty  String?
-  amount        Float
+  amount        Decimal   @db.Decimal(10, 2)
   dueDate       String
   status        String    @default("PENDENTE") // PENDENTE | PAGO | ATRASADO
   paymentMethod String?
@@ -282,59 +478,25 @@ model StaffUser {
   @@index([role])
 }
 
-model StoreSettings {
-  id                   Int      @id @default(1)
-  storeName            String   @default("Forno & Mesa")
-  slogan               String   @default("Padaria Artesanal, Cafeteria & Bistrô")
-  phone                String   @default("(11) 99999-0000")
-  address              String   @default("Rua das Flores, 240 — Centro")
-  openingHours         String   @default("Ter–Dom · 07:00 às 22:00")
-  isDeliveryOpen       Boolean  @default(true)
-  dailyGoal            Float    @default(2500)
-  defaultServiceFeePct Float    @default(10)
-  freeDeliveryAbove    Float    @default(150)
-  creditCardFeePct     Float    @default(3.2)
-  debitCardFeePct      Float    @default(1.6)
-  updatedAt            DateTime @updatedAt
-}
-
-model PromoCoupon {
-  id          Int      @id @default(autoincrement())
-  code        String   @unique
-  label       String
-  type        String   @default("PERCENT") // PERCENT | FIXED | FREE_DELIVERY
-  value       Float    @default(0)
-  maxDiscount Float?
-  minOrder    Float    @default(0)
-  isActive    Boolean  @default(true)
-  usageCount  Int      @default(0)
-  createdAt   DateTime @default(now())
-}
-
-model TableReservation {
-  id            Int          @id @default(autoincrement())
-  tableId       Int?
-  table         DiningTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
-  customerName  String
-  customerPhone String
-  partySize     Int          @default(2)
-  reservedFor   String
-  status        String       @default("CONFIRMADA") // CONFIRMADA | SENTADA | CANCELADA | CONCLUIDA
-  notes         String?
-  createdAt     DateTime     @default(now())
-
-  @@index([status])
-  @@index([reservedFor])
+model ShiftNote {
+  id        Int      @id @default(autoincrement())
+  author    String
+  content   String
+  priority  String   @default("NORMAL") // NORMAL | IMPORTANTE
+  isDone    Boolean  @default(false)
+  createdAt DateTime @default(now())
 }
 
 model OrderReview {
-  id           Int      @id @default(autoincrement())
-  orderId      Int      @unique
-  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  id           Int       @id @default(autoincrement())
+  orderId      Int       @unique
+  order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   rating       Int
   comment      String?
   customerName String?
-  createdAt    DateTime @default(now())
+  replyText    String?
+  repliedAt    DateTime?
+  createdAt    DateTime  @default(now())
 }
 
 model AuditLog {
@@ -343,6 +505,7 @@ model AuditLog {
   actorRole String
   action    String
   entity    String?
+  entityId  String?
   details   String?
   createdAt DateTime @default(now())
 

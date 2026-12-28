@@ -5,36 +5,42 @@ import "./globals.css";
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
+  display: "swap",
 });
 
 const fraunces = Fraunces({
   subsets: ["latin"],
   variable: "--font-display",
+  display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Forno & Mesa ERP — Padaria, Confeitaria & Restaurante",
+  title: {
+    default: "Forno & Mesa — Padaria Artesanal, Cafeteria & Bistrô",
+    template: "%s · Forno & Mesa",
+  },
   description:
-    "Sistema completo de gestão gastronômica: PDV Balcão, Mesas e Comandas, Cardápio Digital QR Code, Delivery, KDS Cozinha/Forno, Encomendas, Fidelidade e Financeiro/DRE.",
+    "Peça pães de fermentação natural, cafés especiais, brunch e bolos artesanais pelo delivery ou retirada. Acompanhamento em tempo real e pagamento via PIX.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F8F4EC" },
-    { media: "(prefers-color-scheme: dark)", color: "#110E0C" },
+    { media: "(prefers-color-scheme: light)", color: "#FAF7F2" },
+    { media: "(prefers-color-scheme: dark)", color: "#120E0C" },
   ],
 };
 
 const THEME_INIT_SCRIPT = `
 try {
-  var t = localStorage.getItem("forno_theme");
+  var t = localStorage.getItem("fm_theme");
   if (t === "dark" || (!t && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
     document.documentElement.dataset.theme = "dark";
   } else {

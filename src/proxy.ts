@@ -1,41 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  buildOperatorToken,
-  getOperatorPin,
-  OPERATOR_COOKIE_NAME,
-  OPERATOR_LOCKED_COOKIE,
-  parseSignedOperatorToken,
-} from "./lib/access-policy";
-import { safeEqualString } from "./lib/auth-crypto";
 import { hasAnyRole } from "./lib/rbac";
-import { resolveRoutePolicy } from "./lib/route-auth";
-import type { StaffRole } from "./types/erp";
+import { verifySessionPayload } from "./server/auth/crypto";
+import { resolveRoutePolicy } from "./server/auth/route-policy";
+import type { OperatorSessionDto } from "./lib/types";
 
-function resolveCookieRole(
-  token: string | undefined,
-  locked: string | undefined,
-): StaffRole | null {
-  if (!token || (locked === "1" && !token)) {
-    return null;
-  }
-
-  const signed = parseSignedOperatorToken(token);
-  if (signed) {
-    return signed.role;
-  }
-
-  const expectedLegacy = buildOperatorToken(getOperatorPin());
-  if (safeEqualString(token, expectedLegacy)) {
-    return "ADMIN";
-  }
-
-  return null;
-}
+const OPERATOR_COOKIE_NAME = "fm_operator_session";
 
 function applySecurityHeaders(response: NextResponse): NextResponse {
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   return response;
 }
 
@@ -44,10 +19,9 @@ export function proxy(request: NextRequest) {
 
   if (decision.access === "operator") {
     const token = request.cookies.get(OPERATOR_COOKIE_NAME)?.value;
-    const locked = request.cookies.get(OPERATOR_LOCKED_COOKIE)?.value;
-    const role = resolveCookieRole(token, locked);
+    const session = verifySessionPayload<OperatorSessionDto & { exp?: number }>(token);
 
-    if (!role) {
+    if (!session || !session.role) {
       if (decision.isApi) {
         return applySecurityHeaders(
           NextResponse.json(
@@ -57,16 +31,16 @@ export function proxy(request: NextRequest) {
         );
       }
 
-      const loginUrl = new URL("/login", request.url);
+      const loginUrl = new URL("/admin/login", request.url);
       const target = `${request.nextUrl.pathname}${request.nextUrl.search}`;
-      if (target && target !== "/") {
+      if (target && target !== "/admin/login") {
         loginUrl.searchParams.set("next", target);
       }
       loginUrl.searchParams.set("reason", "auth");
       return applySecurityHeaders(NextResponse.redirect(loginUrl));
     }
 
-    if (decision.allowedRoles && !hasAnyRole(role, decision.allowedRoles)) {
+    if (decision.allowedRoles && !hasAnyRole(session.role, decision.allowedRoles)) {
       if (decision.isApi) {
         return applySecurityHeaders(
           NextResponse.json(
@@ -76,9 +50,9 @@ export function proxy(request: NextRequest) {
         );
       }
 
-      const homeUrl = new URL("/", request.url);
-      homeUrl.searchParams.set("reason", "forbidden");
-      return applySecurityHeaders(NextResponse.redirect(homeUrl));
+      const fallbackUrl = new URL("/admin", request.url);
+      fallbackUrl.searchParams.set("reason", "forbidden");
+      return applySecurityHeaders(NextResponse.redirect(fallbackUrl));
     }
   }
 

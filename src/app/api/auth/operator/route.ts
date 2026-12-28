@@ -1,51 +1,40 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { prisma } from "@/server/db/prisma";
+import { ensureSeeded } from "@/server/db/seed";
+import { checkRateLimit, safeEqualString, verifySecret } from "@/server/auth/crypto";
 import {
   buildSignedOperatorToken,
-  getOperatorPin,
+  getMasterOperatorPin,
   getServerOperatorSession,
   OPERATOR_COOKIE_NAME,
-  OPERATOR_LOCKED_COOKIE,
   recordAuditLog,
-} from "@/lib/access-guard";
-import { checkRateLimit, safeEqualString, verifySecret } from "@/lib/auth-crypto";
-import { prisma } from "@/lib/prisma";
-import { ensureSeeded } from "@/lib/seed";
-import type { StaffRole } from "@/types/erp";
+} from "@/server/auth/session";
+import type { StaffRole } from "@/lib/types";
 
 const OperatorLoginSchema = z.union([
-  z.object({
-    pin: z.string().min(2).max(32),
-  }),
+  z.object({ pin: z.string().min(4).max(32) }),
   z.object({
     email: z.string().email().max(120),
     password: z.string().min(4).max(120),
   }),
 ]);
 
-function getClientIp(request: Request): string {
-  const fwd = request.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0]?.trim() || "unknown";
-  return request.headers.get("x-real-ip")?.trim() || "local";
+function clientIp(req: Request): string {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip")?.trim() || "local";
 }
 
 export async function GET() {
   const session = await getServerOperatorSession();
-  return NextResponse.json({
-    authenticated: session !== null,
-    session,
-  });
+  return NextResponse.json({ authenticated: session !== null, session });
 }
 
 export async function POST(request: Request) {
   try {
-    const ip = getClientIp(request);
-    const rl = checkRateLimit(`operator-login:${ip}`, 12, 5 * 60 * 1000);
+    const rl = checkRateLimit(`op-login:${clientIp(request)}`, 15, 5 * 60 * 1000);
     if (!rl.allowed) {
       return NextResponse.json(
-        {
-          error: `Muitas tentativas. Aguarde ${rl.retryAfterSec}s e tente novamente.`,
-        },
+        { error: `Muitas tentativas. Aguarde ${rl.retryAfterSec}s.` },
         { status: 429 },
       );
     }
@@ -61,24 +50,14 @@ export async function POST(request: Request) {
 
     await ensureSeeded();
 
-    let matchedUser: {
-      id: number;
-      name: string;
-      email: string;
-      role: StaffRole;
-    } | null = null;
+    let matched: { id: number; name: string; email: string; role: StaffRole } | null = null;
 
     if ("email" in parsed.data) {
-      const normalizedEmail = parsed.data.email.trim().toLowerCase();
       const user = await prisma.staffUser.findUnique({
-        where: { email: normalizedEmail },
+        where: { email: parsed.data.email.trim().toLowerCase() },
       });
-      if (
-        user &&
-        user.isActive &&
-        verifySecret(parsed.data.password, user.passwordHash)
-      ) {
-        matchedUser = {
+      if (user && user.isActive && verifySecret(parsed.data.password, user.passwordHash)) {
+        matched = {
           id: user.id,
           name: user.name,
           email: user.email,
@@ -87,25 +66,18 @@ export async function POST(request: Request) {
       }
     } else {
       const pin = parsed.data.pin.trim();
-      const activeUsers = await prisma.staffUser.findMany({
+      const users = await prisma.staffUser.findMany({
         where: { isActive: true, pinHash: { not: null } },
         orderBy: { id: "asc" },
       });
-
-      for (const user of activeUsers) {
-        if (verifySecret(pin, user.pinHash)) {
-          matchedUser = {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            role: user.role as StaffRole,
-          };
+      for (const u of users) {
+        if (verifySecret(pin, u.pinHash)) {
+          matched = { id: u.id, name: u.name, email: u.email, role: u.role as StaffRole };
           break;
         }
       }
-
-      if (!matchedUser && safeEqualString(pin, getOperatorPin())) {
-        matchedUser = {
+      if (!matched && safeEqualString(pin, getMasterOperatorPin())) {
+        matched = {
           id: 0,
           name: "Operador Master",
           email: "admin@fornoemesa.com",
@@ -114,69 +86,50 @@ export async function POST(request: Request) {
       }
     }
 
-    if (!matchedUser) {
+    if (!matched) {
       return NextResponse.json(
-        { error: "Credenciais ou PIN de operador incorretos." },
+        { error: "Credenciais ou PIN inválidos." },
         { status: 401 },
       );
     }
 
-    if (matchedUser.id > 0) {
+    if (matched.id > 0) {
       await prisma.staffUser
-        .update({
-          where: { id: matchedUser.id },
-          data: { lastLoginAt: new Date() },
-        })
+        .update({ where: { id: matched.id }, data: { lastLoginAt: new Date() } })
         .catch(() => null);
     }
 
     await recordAuditLog({
-      actorName: matchedUser.name,
-      actorRole: matchedUser.role,
+      actorName: matched.name,
+      actorRole: matched.role,
       action: "LOGIN_OPERADOR",
       entity: "StaffUser",
+      entityId: matched.id,
       details: `Acesso via ${"email" in parsed.data ? "e-mail/senha" : "PIN"}`,
     });
 
-    const isHttps = request.headers.get("x-forwarded-proto") === "https";
-    const signedToken = buildSignedOperatorToken({
-      userId: matchedUser.id,
-      name: matchedUser.name,
-      email: matchedUser.email,
-      role: matchedUser.role,
+    const token = buildSignedOperatorToken({
+      userId: matched.id,
+      name: matched.name,
+      email: matched.email,
+      role: matched.role,
     });
+    const isHttps = request.headers.get("x-forwarded-proto") === "https";
 
     const res = NextResponse.json({
       ok: true,
-      session: {
-        userId: matchedUser.id,
-        name: matchedUser.name,
-        email: matchedUser.email,
-        role: matchedUser.role,
-      },
+      session: { userId: matched.id, name: matched.name, email: matched.email, role: matched.role },
     });
-
-    res.cookies.set(OPERATOR_COOKIE_NAME, signedToken, {
+    res.cookies.set(OPERATOR_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
       secure: isHttps,
       path: "/",
       maxAge: 60 * 60 * 12,
     });
-    res.cookies.set(OPERATOR_LOCKED_COOKIE, "", {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: isHttps,
-      path: "/",
-      maxAge: 0,
-    });
-
     return res;
   } catch {
-    return NextResponse.json(
-      { error: "Erro ao validar operador." },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "Erro ao autenticar operador." }, { status: 400 });
   }
 }
 
@@ -188,9 +141,9 @@ export async function DELETE(request: Request) {
       actorRole: session.role,
       action: "LOGOUT_OPERADOR",
       entity: "StaffUser",
+      entityId: session.userId,
     });
   }
-
   const isHttps = request.headers.get("x-forwarded-proto") === "https";
   const res = NextResponse.json({ ok: true });
   res.cookies.set(OPERATOR_COOKIE_NAME, "", {
@@ -199,13 +152,6 @@ export async function DELETE(request: Request) {
     secure: isHttps,
     path: "/",
     maxAge: 0,
-  });
-  res.cookies.set(OPERATOR_LOCKED_COOKIE, "1", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isHttps,
-    path: "/",
-    maxAge: 60 * 60 * 12,
   });
   return res;
 }

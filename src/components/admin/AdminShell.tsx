@@ -4,9 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Boxes,
   ChefHat,
   ClipboardList,
+  CloudOff,
+  CloudUpload,
   Croissant,
   ExternalLink,
   Landmark,
@@ -23,12 +26,16 @@ import {
   UtensilsCrossed,
   Volume2,
   VolumeX,
+  WifiOff,
   X,
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { clearPrivateServiceWorkerCache } from "@/components/pwa/ServiceWorkerRegistrar";
 import { ADMIN_SECTION_ROUTES, canAccessSection, ROLE_LABELS, type AdminSectionId } from "@/lib/rbac";
 import type { OperatorSessionDto } from "@/lib/types";
+import { OfflineQueueModal } from "./OfflineQueueModal";
+import { OfflineSyncProvider, useOfflineSync } from "./OfflineSyncProvider";
 
 const NAV_ITEMS: Array<{ id: AdminSectionId; label: string; icon: typeof LayoutDashboard }> = [
   { id: "dashboard", label: "Visão Geral", icon: LayoutDashboard },
@@ -76,16 +83,60 @@ function playBeep() {
 export function AdminShell({
   session,
   storeName,
+  storeAddress,
+  storePhone,
   initialDeliveryOpen,
   children,
 }: {
   session: OperatorSessionDto;
   storeName: string;
+  storeAddress?: string;
+  storePhone?: string;
+  initialDeliveryOpen: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <OfflineSyncProvider operatorName={session.name}>
+      <AdminShellInner
+        session={session}
+        storeName={storeName}
+        storeAddress={storeAddress}
+        storePhone={storePhone}
+        initialDeliveryOpen={initialDeliveryOpen}
+      >
+        {children}
+      </AdminShellInner>
+    </OfflineSyncProvider>
+  );
+}
+
+function AdminShellInner({
+  session,
+  storeName,
+  storeAddress,
+  storePhone,
+  initialDeliveryOpen,
+  children,
+}: {
+  session: OperatorSessionDto;
+  storeName: string;
+  storeAddress?: string;
+  storePhone?: string;
   initialDeliveryOpen: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const {
+    isOnline,
+    manualOffline,
+    pendingCount,
+    isSyncing,
+    authExpired,
+    syncToast,
+    setQueueDrawerOpen,
+    syncNow,
+  } = useOfflineSync();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [deliveryOpen, setDeliveryOpen] = useState(initialDeliveryOpen);
@@ -162,7 +213,16 @@ export function AdminShell({
   }
 
   async function handleLogout() {
-    await fetch("/api/auth/operator", { method: "DELETE" });
+    if (
+      pendingCount > 0 &&
+      !window.confirm(
+        `Existem ${pendingCount} venda(s) offline aguardando sincronização. Sair agora não apaga os dados deste navegador, mas exige novo login para sincronizar. Deseja continuar?`,
+      )
+    ) {
+      return;
+    }
+    clearPrivateServiceWorkerCache();
+    await fetch("/api/auth/operator", { method: "DELETE" }).catch(() => undefined);
     router.replace("/admin/login");
     router.refresh();
   }
@@ -317,18 +377,55 @@ export function AdminShell({
           <div className="flex items-center gap-2">
             <span
               className={`hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold sm:inline-flex ${
-                liveConnected
-                  ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
-                  : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                !isOnline
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : isSyncing
+                    ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                    : liveConnected
+                      ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
+                      : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
               }`}
             >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  liveConnected ? "bg-[var(--accent-success)]" : "bg-[var(--text-muted)]"
-                }`}
-              />
-              {liveConnected ? "Tempo real" : "Reconectando"}
+              {!isOnline ? (
+                <WifiOff className="h-3 w-3" />
+              ) : isSyncing ? (
+                <RefreshCw className="h-3 w-3 animate-spin" />
+              ) : (
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    liveConnected ? "bg-[var(--accent-success)]" : "bg-[var(--text-muted)]"
+                  }`}
+                />
+              )}
+              {!isOnline
+                ? "Modo Offline"
+                : isSyncing
+                  ? "Sincronizando..."
+                  : liveConnected
+                    ? "Tempo real"
+                    : "Reconectando"}
             </span>
+
+            <button
+              type="button"
+              onClick={() => setQueueDrawerOpen(true)}
+              title="Central de Contingência Offline e Fila"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors ${
+                pendingCount > 0 || !isOnline
+                  ? "border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                  : "border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+              }`}
+            >
+              {!isOnline ? <CloudOff className="h-3.5 w-3.5" /> : <CloudUpload className="h-3.5 w-3.5" />}
+              <span className="hidden md:inline">
+                {pendingCount > 0 ? `Fila (${pendingCount})` : "Offline"}
+              </span>
+              {pendingCount > 0 && (
+                <span className="font-mono-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold text-white md:hidden">
+                  {pendingCount}
+                </span>
+              )}
+            </button>
 
             {canToggleStore && (
               <button
@@ -358,6 +455,64 @@ export function AdminShell({
             <ThemeToggle />
           </div>
         </header>
+
+        {(!isOnline || authExpired || (isOnline && pendingCount > 0)) && (
+          <div
+            role="status"
+            className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs font-semibold sm:px-6 ${
+              !isOnline || authExpired
+                ? "border-amber-500/35 bg-amber-500/15 text-amber-900 dark:text-amber-200"
+                : "border-sky-500/30 bg-sky-500/10 text-sky-900 dark:text-sky-200"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {!isOnline ? (
+                <WifiOff className="h-4 w-4 shrink-0" />
+              ) : authExpired ? (
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+              ) : (
+                <CloudUpload className="h-4 w-4 shrink-0" />
+              )}
+              <span>
+                {!isOnline
+                  ? manualOffline
+                    ? "Modo Contingência Offline (manual) ativo — vendas no PDV continuam normalmente com PIX offline, cupom 80mm e sincronização automática."
+                    : "Modo Contingência Offline ativo — vendas no PDV continuam normalmente com PIX offline, cupom 80mm e sincronização automática."
+                  : authExpired
+                    ? "Sessão expirada: suas vendas offline permanecem salvas neste navegador. Faça login para concluir a sincronização."
+                    : `${pendingCount} venda(s) offline aguardando sincronização com o servidor.`}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!isOnline && pathname !== "/admin/pdv" && (
+                <a
+                  href="/admin/pdv"
+                  className="rounded-md bg-amber-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-800"
+                >
+                  Abrir PDV Offline
+                </a>
+              )}
+              {isOnline && !authExpired && pendingCount > 0 && (
+                <button
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={() => void syncNow({ includeErrors: true })}
+                  className="rounded-md bg-sky-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-800"
+                >
+                  {isSyncing ? "Sincronizando..." : "Sincronizar agora"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setQueueDrawerOpen(true)}
+                className="rounded-md border border-current/25 px-2.5 py-1 text-[11px] font-bold hover:bg-black/5"
+              >
+                Gerenciar fila
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
       </div>
@@ -438,18 +593,30 @@ export function AdminShell({
         </div>
       )}
 
-      {liveToast && (
+      {(liveToast || syncToast) && (
         <div
           role="alert"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-2xl bg-[var(--accent-primary)] px-4 py-3 text-xs font-bold text-white shadow-2xl"
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-2xl px-4 py-3 text-xs font-bold text-white shadow-2xl ${
+            syncToast && !liveToast ? "bg-[var(--accent-success)]" : "bg-[var(--accent-primary)]"
+          }`}
         >
-          <ClipboardList className="h-4 w-4" />
-          <span>{liveToast}</span>
+          {syncToast && !liveToast ? (
+            <CloudUpload className="h-4 w-4" />
+          ) : (
+            <ClipboardList className="h-4 w-4" />
+          )}
+          <span>{liveToast ?? syncToast}</span>
           <Link href="/admin/pedidos" className="rounded-lg bg-white/20 px-2 py-1 hover:bg-white/30">
             Ver
           </Link>
         </div>
       )}
+
+      <OfflineQueueModal
+        storeName={storeName}
+        storeAddress={storeAddress}
+        storePhone={storePhone}
+      />
     </div>
   );
 }

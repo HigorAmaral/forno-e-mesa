@@ -18,6 +18,8 @@ export default async function AdminShellLayout({
     <AdminShell
       session={session}
       storeName={settings.storeName}
+      storeAddress={settings.address}
+      storePhone={settings.phone}
       initialDeliveryOpen={settings.isDeliveryOpen}
     >
       {children}

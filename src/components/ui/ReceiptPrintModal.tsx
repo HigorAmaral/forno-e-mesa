@@ -93,11 +93,23 @@ export function ReceiptPrintModal({
                 <p className="text-[10px] text-stone-600">{storeAddress}</p>
                 <p className="text-[10px] text-stone-600">{storePhone}</p>
                 <p className="mt-1 text-[10px] font-semibold">DOCUMENTO NÃO FISCAL</p>
+                {order.code.startsWith("OFF-") && (
+                  <p className="mt-1 inline-block rounded border border-dashed border-amber-700 bg-amber-50 px-2 py-0.5 text-[9px] font-bold uppercase text-amber-900">
+                    EMITIDO EM CONTINGÊNCIA OFFLINE · AGUARDANDO SYNC
+                  </p>
+                )}
               </>
             ) : (
-              <p className="mt-1 inline-block rounded border border-stone-900 px-2 py-0.5 text-[11px] font-bold">
-                COMANDA DE PRODUÇÃO
-              </p>
+              <>
+                <p className="mt-1 inline-block rounded border border-stone-900 px-2 py-0.5 text-[11px] font-bold">
+                  COMANDA DE PRODUÇÃO
+                </p>
+                {order.code.startsWith("OFF-") && (
+                  <p className="mt-1 text-[9px] font-bold uppercase text-amber-900">
+                    CONTINGÊNCIA OFFLINE
+                  </p>
+                )}
+              </>
             )}
           </div>
 

@@ -25,6 +25,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Cardápio & Delivery", short_name: "Delivery", url: "/" },
+      { name: "PDV Balcão (Offline)", short_name: "PDV", url: "/admin/pdv" },
       { name: "Encomendas", short_name: "Bolos", url: "/encomendas" },
       { name: "Minha Conta", short_name: "Conta", url: "/conta" },
     ],

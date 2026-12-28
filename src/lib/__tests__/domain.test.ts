@@ -34,6 +34,13 @@ import {
   mapMercadoPagoPaymentMethod,
   verifyMercadoPagoWebhookSignature,
 } from "../../server/services/payment-helpers.ts";
+import {
+  applyPendingSalesToProducts,
+  buildOfflinePreviewOrder,
+  classifySyncFailure,
+  formatOfflineCode,
+  generateClientTxId,
+} from "../offline/helpers.ts";
 import { canAccessSection, hasAnyRole, defaultRouteForRole } from "../rbac.ts";
 
 test("calculateItemTotal e calculateOrderTotals calculam modificadores e taxa de servico", () => {
@@ -341,5 +348,208 @@ test("pagamento online: assinatura webhook Mercado Pago, mapeamento e RBAC", () 
   assert.equal(
     cakePatchPolicy.access === "operator" ? hasAnyRole("CAIXA", cakePatchPolicy.allowedRoles) : false,
     true,
+  );
+});
+
+test("contingencia offline: clientTxId, codigo OFF, preview 80mm com PIX, estoque local e RBAC", () => {
+  const id1 = generateClientTxId();
+  const id2 = generateClientTxId();
+  assert.match(id1, /^[A-Za-z0-9_-]{8,80}$/);
+  assert.notEqual(id1, id2);
+
+  assert.equal(formatOfflineCode(1), "OFF-0001");
+  assert.equal(formatOfflineCode(42), "OFF-0042");
+
+  const preview = buildOfflinePreviewOrder({
+    clientTxId: id1,
+    offlineCode: "OFF-0007",
+    createdAt: "2026-12-28T13:00:00.000Z",
+    channel: "PDV_BALCAO",
+    payNow: true,
+    paymentMethod: "PIX",
+    discount: 5,
+    loyaltyDiscount: 0,
+    applyServiceFee: false,
+    storeSettings: {
+      defaultServiceFeePct: 10,
+      pixKey: "contato@fornoemesa.com.br",
+      pixMerchantName: "FORNO E MESA LTDA",
+      pixMerchantCity: "SAO PAULO",
+    },
+    lines: [
+      {
+        productId: 1,
+        productName: "Croissant",
+        prepStation: "FORNO",
+        qty: 2,
+        unitPrice: 12,
+        modifiers: [{ groupId: 1, groupName: "Extra", optionId: 10, optionName: "Geleia", priceDelta: 3 }],
+      },
+    ],
+  });
+
+  assert.equal(preview.code, "OFF-0007");
+  assert.equal(preview.subtotal, 30);
+  assert.equal(preview.discount, 5);
+  assert.equal(preview.total, 25);
+  assert.equal(preview.paymentStatus, "PAGO");
+  assert.ok(preview.pixPayload && verifyPixBrCodeCrc(preview.pixPayload));
+
+  const cashPreview = buildOfflinePreviewOrder({
+    clientTxId: id2,
+    offlineCode: "OFF-0008",
+    createdAt: "2026-12-28T13:01:00.000Z",
+    channel: "PDV_BALCAO",
+    payNow: true,
+    paymentMethod: "DINHEIRO",
+    receivedCash: 50,
+    storeSettings: {
+      defaultServiceFeePct: 10,
+      pixKey: "",
+      pixMerchantName: "FORNO E MESA",
+      pixMerchantCity: "SAO PAULO",
+    },
+    lines: [
+      {
+        productId: 1,
+        productName: "Croissant",
+        prepStation: "FORNO",
+        qty: 1,
+        unitPrice: 12,
+        modifiers: [],
+      },
+    ],
+  });
+  assert.equal(cashPreview.changeFor, 50);
+
+  const baseProducts = [
+    {
+      id: 1,
+      sku: "CRO-1",
+      name: "Croissant",
+      slug: "croissant",
+      description: "",
+      imageUrl: null,
+      price: 12,
+      compareAtPrice: null,
+      unit: "UN",
+      prepStation: "FORNO",
+      prepTimeMinutes: 5,
+      tags: [],
+      isAvailable: true,
+      isFeatured: false,
+      showInDelivery: true,
+      showInMenu: true,
+      trackStock: true,
+      stockQty: 5,
+      minStockQty: 2,
+      categoryId: 1,
+      createdAt: "",
+      updatedAt: "",
+    },
+    {
+      id: 2,
+      sku: "CAF-1",
+      name: "Espresso",
+      slug: "espresso",
+      description: "",
+      imageUrl: null,
+      price: 8,
+      compareAtPrice: null,
+      unit: "UN",
+      prepStation: "BAR",
+      prepTimeMinutes: 2,
+      tags: [],
+      isAvailable: true,
+      isFeatured: false,
+      showInDelivery: true,
+      showInMenu: true,
+      trackStock: false,
+      stockQty: 10,
+      minStockQty: 2,
+      categoryId: 1,
+      createdAt: "",
+      updatedAt: "",
+    },
+  ];
+
+  const projected = applyPendingSalesToProducts(baseProducts, [
+    {
+      clientTxId: "pending-1",
+      offlineCode: "OFF-0001",
+      createdAt: "",
+      operatorName: null,
+      payload: {},
+      previewOrder: { ...preview, items: [{ ...preview.items[0], productId: 1, qty: 3 }] },
+      status: "PENDING",
+      attempts: 0,
+      lastError: null,
+      syncedOrderCode: null,
+      syncedAt: null,
+    },
+    {
+      clientTxId: "error-1",
+      offlineCode: "OFF-0002",
+      createdAt: "",
+      operatorName: null,
+      payload: {},
+      previewOrder: { ...preview, items: [{ ...preview.items[0], productId: 1, qty: 4 }, { ...preview.items[0], productId: 2, qty: 2 }] },
+      status: "ERROR",
+      attempts: 1,
+      lastError: "erro",
+      syncedOrderCode: null,
+      syncedAt: null,
+    },
+    {
+      clientTxId: "synced-1",
+      offlineCode: "OFF-0003",
+      createdAt: "",
+      operatorName: null,
+      payload: {},
+      previewOrder: { ...preview, items: [{ ...preview.items[0], productId: 1, qty: 10 }] },
+      status: "SYNCED",
+      attempts: 1,
+      lastError: null,
+      syncedOrderCode: "PED-0010",
+      syncedAt: "",
+    },
+  ]);
+
+  assert.equal(projected[0].stockQty, 0); // clamped at 0 after PENDING(3) + ERROR(4), ignores SYNCED
+  assert.equal(projected[1].stockQty, 10); // trackStock false untouched
+
+  const projectedPartial = applyPendingSalesToProducts(baseProducts, [
+    {
+      clientTxId: "pending-2",
+      offlineCode: "OFF-0004",
+      createdAt: "",
+      operatorName: null,
+      payload: {},
+      previewOrder: { ...preview, items: [{ ...preview.items[0], productId: 1, qty: 2 }] },
+      status: "PENDING",
+      attempts: 0,
+      lastError: null,
+      syncedOrderCode: null,
+      syncedAt: null,
+    },
+  ]);
+  assert.equal(projectedPartial[0].stockQty, 3);
+
+  assert.equal(classifySyncFailure(401), "AUTH");
+  assert.equal(classifySyncFailure(403), "AUTH");
+  assert.equal(classifySyncFailure(400), "VALIDATION");
+  assert.equal(classifySyncFailure(422), "VALIDATION");
+  assert.equal(classifySyncFailure(503), "NETWORK");
+  assert.equal(classifySyncFailure(408), "NETWORK");
+  assert.equal(classifySyncFailure(429), "NETWORK");
+  assert.equal(classifySyncFailure(undefined, new TypeError("Failed to fetch")), "NETWORK");
+
+  assert.equal(resolveRoutePolicy("/api/health", "GET").access, "public");
+  assert.equal(resolveRoutePolicy("/offline.html", "GET").access, "public");
+  const snapPolicy = resolveRoutePolicy("/api/admin/pdv/snapshot", "GET");
+  assert.equal(snapPolicy.access, "operator");
+  assert.deepEqual(
+    snapPolicy.access === "operator" ? snapPolicy.allowedRoles : [],
+    ["ADMIN", "GERENTE", "CAIXA", "GARCOM"],
   );
 });

@@ -35,6 +35,7 @@ export function resolveRoutePolicy(
     pathname === "/conta" ||
     pathname === "/reservas" ||
     pathname === "/encomendas" ||
+    pathname === "/offline.html" ||
     pathname === "/manifest.webmanifest" ||
     /^\/mesa\/[^/]+$/.test(pathname) ||
     /^\/acompanhar\/[^/]+$/.test(pathname) ||
@@ -67,6 +68,7 @@ export function resolveRoutePolicy(
   if (pathname === "/api" || pathname.startsWith("/api/")) {
     // Public APIs
     if (
+      (pathname === "/api/health" && method === "GET") ||
       pathname === "/api/auth/operator" ||
       pathname === "/api/auth/customer" ||
       pathname === "/api/auth/customer/addresses" ||
@@ -91,6 +93,11 @@ export function resolveRoutePolicy(
     // SSE admin stream
     if (pathname === "/api/events/stream") {
       return { access: "operator", allowedRoles: ALL_STAFF_ROLES, isApi: true };
+    }
+
+    // Admin PDV offline snapshot
+    if (pathname === "/api/admin/pdv/snapshot") {
+      return { access: "operator", allowedRoles: SALAO_ROLES, isApi: true };
     }
 
     // Admin payment routes

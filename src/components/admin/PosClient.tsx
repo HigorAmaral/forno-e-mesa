@@ -1,16 +1,34 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Check, Copy, Minus, Plus, QrCode, Search, ShoppingCart, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Check,
+  CloudOff,
+  CloudUpload,
+  Copy,
+  Database,
+  Minus,
+  Plus,
+  QrCode,
+  Search,
+  ShoppingCart,
+  Trash2,
+  X,
+} from "lucide-react";
 import { calculateCashChange, calculateOrderTotals, formatBRL, roundMoney } from "@/lib/domain";
+import { applyPendingSalesToProducts, generateClientTxId } from "@/lib/offline/helpers";
+import { generateOfflinePixQr } from "@/lib/offline/pix-client";
+import { loadPdvSnapshot, savePdvSnapshot } from "@/lib/offline/storage";
 import { ProductPhoto } from "@/components/ui/ProductPhoto";
 import { ReceiptPrintModal } from "@/components/ui/ReceiptPrintModal";
 import { ProductCustomizerModal } from "@/components/storefront/ProductCustomizerModal";
+import { OFFLINE_SYNCED_EVENT, useOfflineSync } from "./OfflineSyncProvider";
 import type {
   CategoryDto,
   CustomerProfileDto,
   DiningTableDto,
   OrderDto,
+  PdvOfflineSnapshotDto,
   PixQrPayloadDto,
   ProductDto,
   SelectedModifierSnapshot,
@@ -38,6 +56,27 @@ export function PosClient({
   customers: CustomerProfileDto[];
   storeSettings: StoreSettingsDto;
 }) {
+  const {
+    isOnline,
+    queue,
+    pendingCount,
+    pendingTotal,
+    isSyncing,
+    snapshotMeta,
+    enqueueSale,
+    syncNow,
+    refreshSnapshot,
+    reportNetworkFailure,
+    syncSnapshotMetaFromData,
+    setQueueDrawerOpen,
+  } = useOfflineSync();
+
+  const [catalogCategories, setCatalogCategories] = useState<CategoryDto[]>(categories);
+  const [catalogProducts, setCatalogProducts] = useState<ProductDto[]>(products);
+  const [catalogTables, setCatalogTables] = useState<DiningTableDto[]>(tables);
+  const [catalogCustomers, setCatalogCustomers] = useState<CustomerProfileDto[]>(customers);
+  const [catalogSettings, setCatalogSettings] = useState<StoreSettingsDto>(storeSettings);
+
   const [channel, setChannel] = useState<"PDV_BALCAO" | "MESA" | "RETIRADA">("PDV_BALCAO");
   const [tableNumber, setTableNumber] = useState<number>(tables[0]?.number ?? 1);
   const [customerId, setCustomerId] = useState<string>("");
@@ -60,24 +99,83 @@ export function PosClient({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Persist fresh SSR snapshot to IndexedDB when online, or hydrate newer cache when offline
+  useEffect(() => {
+    let active = true;
+    const serverCachedAt = new Date().toISOString();
+    const initialSnapshot: PdvOfflineSnapshotDto = {
+      categories,
+      products,
+      tables,
+      customers,
+      storeSettings,
+      cachedAt: serverCachedAt,
+    };
+
+    void (async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        const cached = await loadPdvSnapshot();
+        if (active && cached) {
+          setCatalogCategories(cached.categories);
+          setCatalogProducts(cached.products);
+          setCatalogTables(cached.tables);
+          setCatalogCustomers(cached.customers);
+          setCatalogSettings(cached.storeSettings);
+          syncSnapshotMetaFromData(cached);
+          return;
+        }
+      }
+      await savePdvSnapshot(initialSnapshot);
+      if (active) {
+        syncSnapshotMetaFromData(initialSnapshot);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [categories, products, tables, customers, storeSettings, syncSnapshotMetaFromData]);
+
+  // Refresh catalog after queued offline sales finish syncing
+  useEffect(() => {
+    const onSynced = () => {
+      void (async () => {
+        const updated = await refreshSnapshot();
+        if (!updated) return;
+        setCatalogCategories(updated.categories);
+        setCatalogProducts(updated.products);
+        setCatalogTables(updated.tables);
+        setCatalogCustomers(updated.customers);
+        setCatalogSettings(updated.storeSettings);
+      })();
+    };
+    window.addEventListener(OFFLINE_SYNCED_EVENT, onSynced);
+    return () => window.removeEventListener(OFFLINE_SYNCED_EVENT, onSynced);
+  }, [refreshSnapshot]);
+
+  const displayProducts = useMemo(
+    () => applyPendingSalesToProducts(catalogProducts, queue),
+    [catalogProducts, queue],
+  );
+
   const selectedCustomer = useMemo(
-    () => customers.find((c) => String(c.id) === customerId) ?? null,
-    [customers, customerId],
+    () => catalogCustomers.find((c) => String(c.id) === customerId) ?? null,
+    [catalogCustomers, customerId],
   );
   const canRedeemLoyalty = Boolean(
-    selectedCustomer && selectedCustomer.loyaltyPoints >= storeSettings.loyaltyRedeemPoints,
+    selectedCustomer && selectedCustomer.loyaltyPoints >= catalogSettings.loyaltyRedeemPoints,
   );
-  const loyaltyDiscount = canRedeemLoyalty && redeemPoints ? storeSettings.loyaltyRedeemValue : 0;
+  const loyaltyDiscount = canRedeemLoyalty && redeemPoints ? catalogSettings.loyaltyRedeemValue : 0;
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => {
+    return displayProducts.filter((p) => {
       if (!p.isAvailable) return false;
       if (activeCat !== "ALL" && p.categoryId !== activeCat) return false;
       if (!q) return true;
       return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
     });
-  }, [products, activeCat, search]);
+  }, [displayProducts, activeCat, search]);
 
   const totals = useMemo(() => {
     return calculateOrderTotals({
@@ -88,9 +186,9 @@ export function PosClient({
       })),
       discount: (Number(discount) || 0) + loyaltyDiscount,
       applyServiceFee: channel === "MESA",
-      serviceFeeRate: storeSettings.defaultServiceFeePct / 100,
+      serviceFeeRate: catalogSettings.defaultServiceFeePct / 100,
     });
-  }, [cart, discount, loyaltyDiscount, channel, storeSettings.defaultServiceFeePct]);
+  }, [cart, discount, loyaltyDiscount, channel, catalogSettings.defaultServiceFeePct]);
 
   const splitSum = useMemo(
     () => roundMoney(splitParts.reduce((s, p) => s + (Number(p.amount) || 0), 0)),
@@ -120,41 +218,41 @@ export function PosClient({
       setFeedback({ ok: false, text: `Ajuste as parcelas do pagamento misto (restam ${formatBRL(splitRemaining)}).` });
       return;
     }
+
     setBusy(true);
     setFeedback(null);
-    try {
-      const activeSplits =
-        payNow && paymentMethod === "MISTO"
-          ? splitParts
-              .filter((p) => (Number(p.amount) || 0) > 0)
-              .map((p) => ({ method: p.method, amount: Number(p.amount) }))
-          : undefined;
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          channel,
-          tableNumber: channel === "MESA" ? tableNumber : undefined,
-          customerId: customerId ? Number(customerId) : undefined,
-          redeemLoyaltyPoints: canRedeemLoyalty && redeemPoints,
-          discount: Number(discount) || 0,
-          applyServiceFee: channel === "MESA",
-          payNow,
-          paymentMethod: payNow ? paymentMethod : undefined,
-          splitPayments: activeSplits,
-          items: cart.map((l) => ({
-            productId: l.product.id,
-            qty: l.qty,
-            notes: l.notes || undefined,
-            selectedOptionIds: l.modifiers.map((m) => m.optionId),
-          })),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setFeedback({ ok: false, text: json.error ?? "Erro ao lançar venda." });
-        return;
-      }
+
+    const activeSplits =
+      payNow && paymentMethod === "MISTO"
+        ? splitParts
+            .filter((p) => (Number(p.amount) || 0) > 0)
+            .map((p) => ({ method: p.method, amount: Number(p.amount) }))
+        : undefined;
+
+    const clientTxId = generateClientTxId();
+    const createdAt = new Date().toISOString();
+    const selectedTable = channel === "MESA" ? catalogTables.find((t) => t.number === tableNumber) ?? null : null;
+
+    const orderPayload: Record<string, unknown> = {
+      channel,
+      tableNumber: channel === "MESA" ? tableNumber : undefined,
+      customerId: customerId ? Number(customerId) : undefined,
+      redeemLoyaltyPoints: canRedeemLoyalty && redeemPoints,
+      discount: Number(discount) || 0,
+      applyServiceFee: channel === "MESA",
+      payNow,
+      paymentMethod: payNow ? paymentMethod : undefined,
+      splitPayments: activeSplits,
+      items: cart.map((l) => ({
+        productId: l.product.id,
+        qty: l.qty,
+        notes: l.notes || undefined,
+        selectedOptionIds: l.modifiers.map((m) => m.optionId),
+      })),
+      clientTxId,
+    };
+
+    const resetFormState = () => {
       setCart([]);
       setDiscount("0");
       setRedeemPoints(false);
@@ -164,8 +262,85 @@ export function PosClient({
         { method: "PIX", amount: "" },
         { method: "DINHEIRO", amount: "" },
       ]);
-      setReceiptOrder(json.order as OrderDto);
-      setFeedback({ ok: true, text: `Pedido ${json.order.code} registrado com sucesso!` });
+    };
+
+    const saveSaleOffline = async (reasonPrefix?: string) => {
+      const saved = await enqueueSale({
+        clientTxId,
+        createdAt,
+        payload: orderPayload,
+        previewParams: {
+          channel,
+          payNow,
+          paymentMethod: payNow ? paymentMethod : undefined,
+          splitPayments: activeSplits,
+          receivedCash: paymentMethod === "DINHEIRO" ? Number(receivedCash) || 0 : undefined,
+          discount: Number(discount) || 0,
+          loyaltyDiscount,
+          applyServiceFee: channel === "MESA",
+          tableNumber: channel === "MESA" ? tableNumber : null,
+          tableName: selectedTable?.name ?? null,
+          customerId: selectedCustomer?.id ?? null,
+          customerName: selectedCustomer?.name ?? null,
+          customerPhone: selectedCustomer?.phone ?? null,
+          storeSettings: catalogSettings,
+          lines: cart.map((l) => ({
+            productId: l.product.id,
+            productName: l.product.name,
+            prepStation: l.product.prepStation,
+            qty: l.qty,
+            unitPrice: l.product.price,
+            modifiers: l.modifiers,
+            notes: l.notes || undefined,
+          })),
+        },
+      });
+      resetFormState();
+      setReceiptOrder(saved.previewOrder);
+      setFeedback({
+        ok: true,
+        text: `${reasonPrefix ? `${reasonPrefix} · ` : ""}Venda salva em contingência (${saved.offlineCode})! Será sincronizada automaticamente.`,
+      });
+    };
+
+    try {
+      if (!isOnline) {
+        await saveSaleOffline("Sem conexão");
+        return;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+
+      try {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(orderPayload),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+
+        if (res.status >= 500 || res.status === 408) {
+          reportNetworkFailure();
+          await saveSaleOffline("Servidor indisponível");
+          return;
+        }
+
+        const json = await res.json();
+        if (!res.ok) {
+          setFeedback({ ok: false, text: json.error ?? "Erro ao lançar venda." });
+          return;
+        }
+
+        resetFormState();
+        setReceiptOrder(json.order as OrderDto);
+        setFeedback({ ok: true, text: `Pedido ${json.order.code} registrado com sucesso!` });
+      } catch {
+        clearTimeout(timer);
+        reportNetworkFailure();
+        await saveSaleOffline("Conexão caiu durante o envio");
+      }
     } finally {
       setBusy(false);
     }
@@ -175,22 +350,63 @@ export function PosClient({
     if (cart.length === 0 || totals.total <= 0) return;
     setPixBusy(true);
     setFeedback(null);
-    try {
-      const res = await fetch("/api/admin/payments/pix-qr", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount: totals.total,
-          txid: `PDV${Date.now().toString().slice(-6)}`,
-          description: `PDV ${storeSettings.storeName}`,
-        }),
+    const txid = `PDV${Date.now().toString().slice(-6)}`;
+    const description = `PDV ${catalogSettings.storeName}`;
+
+    const buildLocalPix = async () => {
+      const localQr = await generateOfflinePixQr({
+        amount: totals.total,
+        storeSettings: catalogSettings,
+        txid,
+        description,
       });
-      const json = await res.json();
-      if (!res.ok) {
-        setFeedback({ ok: false, text: json.error ?? "Erro ao gerar QR PIX." });
+      setPixModal(localQr);
+    };
+
+    try {
+      if (!isOnline) {
+        await buildLocalPix();
         return;
       }
-      setPixModal(json as PixQrPayloadDto);
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+
+      try {
+        const res = await fetch("/api/admin/payments/pix-qr", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amount: totals.total,
+            txid,
+            description,
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+
+        if (res.status >= 500 || res.status === 408) {
+          reportNetworkFailure();
+          await buildLocalPix();
+          return;
+        }
+
+        const json = await res.json();
+        if (!res.ok) {
+          setFeedback({ ok: false, text: json.error ?? "Erro ao gerar QR PIX." });
+          return;
+        }
+        setPixModal(json as PixQrPayloadDto);
+      } catch {
+        clearTimeout(timer);
+        reportNetworkFailure();
+        await buildLocalPix();
+      }
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : "Erro ao gerar QR PIX offline.",
+      });
     } finally {
       setPixBusy(false);
     }
@@ -210,8 +426,59 @@ export function PosClient({
         <div>
           <h1 className="font-display text-3xl font-bold">PDV Balcão &amp; Comandas</h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Lançamento rápido com baixa automática de estoque, troco e cupom 80mm.
+            Lançamento rápido com baixa automática de estoque, troco, PIX offline e cupom 80mm.
           </p>
+        </div>
+
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs ${
+            !isOnline
+              ? "border-amber-500/40 bg-amber-500/15 text-amber-900 dark:text-amber-200"
+              : pendingCount > 0
+                ? "border-sky-500/35 bg-sky-500/10 text-sky-900 dark:text-sky-200"
+                : "border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2 font-medium">
+            {!isOnline ? (
+              <CloudOff className="h-3.5 w-3.5 shrink-0" />
+            ) : pendingCount > 0 ? (
+              <CloudUpload className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <Database className="h-3.5 w-3.5 shrink-0 text-[var(--accent-success)]" />
+            )}
+            <span>
+              {!isOnline
+                ? `Operando offline · vendas salvas como OFF-XXXX`
+                : snapshotMeta
+                  ? `Cache offline pronto · ${snapshotMeta.productsCount} produtos`
+                  : "Preparando cache offline..."}
+            </span>
+            {pendingCount > 0 && (
+              <span className="font-mono-num rounded-full bg-amber-600/15 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                {pendingCount} pendente(s) · {formatBRL(pendingTotal)}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {isOnline && pendingCount > 0 && (
+              <button
+                type="button"
+                disabled={isSyncing}
+                onClick={() => void syncNow({ includeErrors: true })}
+                className="rounded-md bg-sky-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-800"
+              >
+                {isSyncing ? "Sincronizando..." : "Sincronizar agora"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setQueueDrawerOpen(true)}
+              className="btn-secondary h-7 px-2.5 text-[11px]"
+            >
+              Contingência / Fila
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -234,7 +501,7 @@ export function PosClient({
             >
               Todos
             </button>
-            {categories.map((c) => (
+            {catalogCategories.map((c) => (
               <button
                 key={c.id}
                 type="button"
@@ -309,7 +576,7 @@ export function PosClient({
           <label className="field-label">
             Mesa
             <select value={tableNumber} onChange={(e) => setTableNumber(Number(e.target.value))} className="input-field py-2">
-              {tables.map((t) => (
+              {catalogTables.map((t) => (
                 <option key={t.id} value={t.number}>{t.name} ({t.status})</option>
               ))}
             </select>
@@ -327,7 +594,7 @@ export function PosClient({
             className="input-field py-2 normal-case font-normal"
           >
             <option value="">Sem vínculo</option>
-            {customers.map((c) => (
+            {catalogCustomers.map((c) => (
               <option key={c.id} value={c.id}>{c.name} ({c.loyaltyPoints} pts)</option>
             ))}
           </select>
@@ -336,7 +603,7 @@ export function PosClient({
         {canRedeemLoyalty && (
           <label className="flex items-center justify-between gap-2 rounded-xl border border-[var(--brand-gold)]/40 bg-[var(--brand-gold-soft)] px-3 py-2 text-xs">
             <span>
-              Resgatar <strong>{storeSettings.loyaltyRedeemPoints} pts</strong> ({formatBRL(storeSettings.loyaltyRedeemValue)} OFF)
+              Resgatar <strong>{catalogSettings.loyaltyRedeemPoints} pts</strong> ({formatBRL(catalogSettings.loyaltyRedeemValue)} OFF)
             </span>
             <input
               type="checkbox"
@@ -495,7 +762,7 @@ export function PosClient({
           )}
           {totals.serviceFee > 0 && (
             <div className="flex justify-between text-[var(--text-secondary)]">
-              <span>Taxa de serviço ({storeSettings.defaultServiceFeePct}%)</span>
+              <span>Taxa de serviço ({catalogSettings.defaultServiceFeePct}%)</span>
               <span className="font-mono-num">{formatBRL(totals.serviceFee)}</span>
             </div>
           )}
@@ -568,6 +835,13 @@ export function PosClient({
               {formatBRL(pixModal.amount)}
             </p>
 
+            {pixModal.generatedOffline && (
+              <p className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                <CloudOff className="h-3.5 w-3.5 shrink-0" />
+                Gerado localmente (Modo Offline) · Padrão Banco Central — cliente paga pelo 4G
+              </p>
+            )}
+
             {pixModal.qrDataUrl && (
               <div className="mx-auto w-fit rounded-xl border border-[var(--border-warm)] bg-white p-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -610,9 +884,9 @@ export function PosClient({
 
       <ReceiptPrintModal
         order={receiptOrder}
-        storeName={storeSettings.storeName}
-        storeAddress={storeSettings.address}
-        storePhone={storeSettings.phone}
+        storeName={catalogSettings.storeName}
+        storeAddress={catalogSettings.address}
+        storePhone={catalogSettings.phone}
         onClose={() => setReceiptOrder(null)}
       />
     </div>

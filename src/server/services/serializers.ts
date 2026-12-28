@@ -436,6 +436,7 @@ export function serializeReview(r: {
 export function serializeOrder(o: {
   id: number;
   code: string;
+  clientTxId?: string | null;
   channel: string;
   status: string;
   paymentStatus: string;
@@ -504,6 +505,7 @@ export function serializeOrder(o: {
   return {
     id: o.id,
     code: o.code,
+    clientTxId: o.clientTxId ?? null,
     channel: o.channel,
     status: o.status,
     paymentStatus: o.paymentStatus,

@@ -261,6 +261,7 @@ model CustomerAddress {
 model Order {
   id                      Int                @id @default(autoincrement())
   code                    String             @unique
+  clientTxId              String?
   channel                 String             @default("PDV_BALCAO") // PDV_BALCAO | MESA | QR_MESA | DELIVERY | RETIRADA | ENCOMENDA
   status                  String             @default("ABERTO") // AGUARDANDO_CONFIRMACAO | ABERTO | EM_PREPARO | PRONTO | ENTREGUE | CANCELADO
   paymentStatus           String             @default("PENDENTE") // PENDENTE | PAGO | PARCIAL | ESTORNADO
@@ -324,6 +325,7 @@ model Order {
   @@index([status])
   @@index([paymentStatus])
   @@index([channel])
+  @@index([clientTxId])
   @@index([tableId])
   @@index([customerId])
   @@index([gatewayPaymentId])

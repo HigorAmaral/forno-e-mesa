@@ -323,15 +323,46 @@ export async function createOrAppendOrder(
       payNow: false,
       applyServiceFee: false,
       splitPayments: undefined,
+      clientTxId: undefined,
+      offlineCode: undefined,
+      offlineCreatedAt: undefined,
     };
   }
 
   let createdOrUpdated: OrderDto | null = null;
+  let deduplicated = false;
   let lastError: unknown = null;
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       createdOrUpdated = await prisma.$transaction(async (tx) => {
+        if (input.clientTxId) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.clientTxId}))`;
+          const existingByTx = await tx.order.findFirst({
+            where: { clientTxId: input.clientTxId },
+            include: ORDER_INCLUDE,
+          });
+          if (existingByTx) {
+            deduplicated = true;
+            return serializeOrder(existingByTx);
+          }
+
+          const existingAppendEvent = await tx.orderStatusEvent.findFirst({
+            where: { note: { contains: `[tx:${input.clientTxId}]` } },
+            select: { orderId: true },
+          });
+          if (existingAppendEvent) {
+            const existingOrder = await tx.order.findUnique({
+              where: { id: existingAppendEvent.orderId },
+              include: ORDER_INCLUDE,
+            });
+            if (existingOrder) {
+              deduplicated = true;
+              return serializeOrder(existingOrder);
+            }
+          }
+        }
+
         const settings = await getOrCreateSettings();
         const serviceFeeRate = toNum(settings.defaultServiceFeePct, 10) / 100;
         const freeAbove = toNum(settings.freeDeliveryAbove, 150);
@@ -419,7 +450,9 @@ export async function createOrAppendOrder(
         for (const line of input.items) {
           const p = productMap.get(line.productId);
           if (!p) throw new Error(`Produto #${line.productId} não encontrado.`);
-          if (!p.isAvailable) throw new Error(`${p.name} está indisponível no momento.`);
+          if (!p.isAvailable && (opts.isPublic || !input.clientTxId)) {
+            throw new Error(`${p.name} está indisponível no momento.`);
+          }
 
           const selectedIds = new Set(line.selectedOptionIds ?? []);
           const selectedSnapshots: SelectedModifierSnapshot[] = [];
@@ -592,6 +625,9 @@ export async function createOrAppendOrder(
               status: nextStatus,
               label: `${preparedItems.length} item(ns) adicionado(s) à comanda`,
               actorName,
+              note: input.clientTxId
+                ? `[tx:${input.clientTxId}]${input.offlineCode ? ` · Offline ${input.offlineCode}` : ""}`
+                : null,
             },
           });
           if (table.status === "LIVRE") {
@@ -780,9 +816,23 @@ export async function createOrAppendOrder(
             })
           : null;
 
+        const isOfflineSync = Boolean(input.offlineCode || (input.clientTxId && input.offlineCreatedAt));
+        const offlineNote = isOfflineSync
+          ? [
+              input.offlineCode ? `Código provisório ${input.offlineCode}` : null,
+              input.offlineCreatedAt
+                ? `Emitido offline em ${new Date(input.offlineCreatedAt).toLocaleString("pt-BR")}`
+                : null,
+              input.clientTxId ? `[tx:${input.clientTxId}]` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || null
+          : null;
+
         const created = await tx.order.create({
           data: {
             code,
+            clientTxId: input.clientTxId ?? null,
             channel: input.channel,
             status: initialStatus,
             paymentStatus: isPaidNow ? "PAGO" : "PENDENTE",
@@ -839,12 +889,17 @@ export async function createOrAppendOrder(
             events: {
               create: {
                 status: initialDeliveryStatus ?? initialStatus,
-                label: shouldAwaitConfirm
-                  ? "Pedido recebido — aguardando confirmação da loja"
-                  : isPaidNow
-                    ? "Venda concluída no PDV"
-                    : "Pedido confirmado e enviado para preparo",
+                label: isOfflineSync
+                  ? isPaidNow
+                    ? "Venda PDV offline sincronizada"
+                    : "Pedido PDV offline sincronizado"
+                  : shouldAwaitConfirm
+                    ? "Pedido recebido — aguardando confirmação da loja"
+                    : isPaidNow
+                      ? "Venda concluída no PDV"
+                      : "Pedido confirmado e enviado para preparo",
                 actorName,
+                note: offlineNote,
               },
             },
           },
@@ -887,8 +942,21 @@ export async function createOrAppendOrder(
       break;
     } catch (err) {
       lastError = err;
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002" && attempt < 2) {
-        continue;
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        if (attempt < 2) {
+          continue;
+        }
+        if (input.clientTxId) {
+          const existing = await prisma.order.findFirst({
+            where: { clientTxId: input.clientTxId },
+            include: ORDER_INCLUDE,
+          });
+          if (existing) {
+            deduplicated = true;
+            createdOrUpdated = serializeOrder(existing);
+            break;
+          }
+        }
       }
       throw err;
     }
@@ -898,13 +966,15 @@ export async function createOrAppendOrder(
     throw lastError instanceof Error ? lastError : new Error("Falha ao registrar pedido.");
   }
 
-  eventBus.publish({
-    type: "order.created",
-    orderCode: createdOrUpdated.code,
-    channel: createdOrUpdated.channel,
-    tableNumber: createdOrUpdated.tableNumber ?? undefined,
-    summary: `${createdOrUpdated.code} (${createdOrUpdated.customerName ?? "Cliente"})`,
-  });
+  if (!deduplicated) {
+    eventBus.publish({
+      type: "order.created",
+      orderCode: createdOrUpdated.code,
+      channel: createdOrUpdated.channel,
+      tableNumber: createdOrUpdated.tableNumber ?? undefined,
+      summary: `${createdOrUpdated.code} (${createdOrUpdated.customerName ?? "Cliente"})`,
+    });
+  }
 
   return createdOrUpdated;
 }

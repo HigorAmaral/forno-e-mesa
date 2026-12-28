@@ -235,6 +235,7 @@ export interface OrderReviewDto {
 export interface OrderDto {
   id: number;
   code: string;
+  clientTxId?: string | null;
   channel: string;
   status: string;
   paymentStatus: string;
@@ -496,6 +497,7 @@ export interface PixQrPayloadDto {
   merchantName: string;
   pixKey: string;
   amount: number;
+  generatedOffline?: boolean;
 }
 
 export interface StorefrontPublicPayload {
@@ -543,4 +545,29 @@ export interface DashboardSnapshotDto {
   shiftNotes: ShiftNoteDto[];
   awaitingOrders: OrderDto[];
   waiterTables: Array<{ id: number; number: number; name: string; waiterCalledAt: string | null; billRequestedAt: string | null }>;
+}
+
+export interface PdvOfflineSnapshotDto {
+  categories: CategoryDto[];
+  products: ProductDto[];
+  tables: DiningTableDto[];
+  customers: CustomerProfileDto[];
+  storeSettings: StoreSettingsDto;
+  cachedAt: string;
+}
+
+export type PendingSaleStatus = "PENDING" | "SYNCING" | "SYNCED" | "ERROR";
+
+export interface PendingOfflineSale {
+  clientTxId: string;
+  offlineCode: string;
+  createdAt: string;
+  operatorName: string | null;
+  payload: Record<string, unknown>;
+  previewOrder: OrderDto;
+  status: PendingSaleStatus;
+  attempts: number;
+  lastError: string | null;
+  syncedOrderCode: string | null;
+  syncedAt: string | null;
 }

@@ -81,7 +81,7 @@ export async function POST(request: Request) {
         action: "CRIAR_PEDIDO",
         entity: "Order",
         entityId: order.code,
-        details: `${order.channel} · R$ ${order.total.toFixed(2)}`,
+        details: `${order.channel} · R$ ${order.total.toFixed(2)}${parsed.data.offlineCode ? ` · Sync ${parsed.data.offlineCode}` : ""}`,
       });
     }
 

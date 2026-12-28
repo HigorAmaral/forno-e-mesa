@@ -67,6 +67,15 @@ export const CreateOrderSchema = z.object({
     })
     .optional(),
   items: z.array(OrderItemInputSchema).min(1).max(80),
+  clientTxId: z
+    .string()
+    .trim()
+    .min(8)
+    .max(80)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
+  offlineCode: z.string().trim().max(32).optional(),
+  offlineCreatedAt: z.string().trim().max(40).optional(),
 });
 
 export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;

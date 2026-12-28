@@ -44,6 +44,12 @@ const NAV_ITEMS: Array<{ id: AdminSectionId; label: string; icon: typeof LayoutD
   { id: "configuracoes", label: "Configurações", icon: Settings },
 ];
 
+const NAV_GROUPS: Array<{ title: string; ids: AdminSectionId[] }> = [
+  { title: "Operação", ids: ["dashboard", "pedidos", "pdv", "kds", "mesas"] },
+  { title: "Catálogo & Produção", ids: ["cardapio", "producao", "estoque"] },
+  { title: "Gestão", ids: ["financeiro", "clientes", "configuracoes"] },
+];
+
 function playBeep() {
   try {
     const AudioCtx =
@@ -184,7 +190,7 @@ export function AdminShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div data-surface="admin" className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -195,43 +201,54 @@ export function AdminShell({
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-[var(--bg-shell)] text-stone-100 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-white/10 bg-[var(--bg-shell)] text-zinc-100 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
+        <div className="flex h-14 items-center justify-between border-b border-white/10 px-4">
           <Link href="/admin" onClick={() => setSidebarOpen(false)}>
-            <BrandLogo storeName={storeName} subtitle="Backoffice v2" light compact />
+            <BrandLogo storeName={storeName} subtitle="Operação & Gestão" light compact />
           </Link>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-1.5 text-stone-300 hover:bg-white/10 lg:hidden"
+            className="rounded-md p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white lg:hidden"
             aria-label="Fechar menu"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          {allowedNav.map((item) => {
-            const href = ADMIN_SECTION_ROUTES[item.id];
-            const active =
-              item.id === "dashboard" ? pathname === "/admin" : pathname.startsWith(href);
+        <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+          {NAV_GROUPS.map((group) => {
+            const items = allowedNav.filter((it) => group.ids.includes(it.id));
+            if (items.length === 0) return null;
             return (
-              <Link
-                key={item.id}
-                href={href}
-                onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
-                  active
-                    ? "bg-[var(--accent-primary)] text-white shadow-sm"
-                    : "text-stone-300 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <item.icon className="h-4 w-4 shrink-0" />
-                {item.label}
-              </Link>
+              <div key={group.title} className="space-y-1">
+                <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  {group.title}
+                </p>
+                {items.map((item) => {
+                  const href = ADMIN_SECTION_ROUTES[item.id];
+                  const active =
+                    item.id === "dashboard" ? pathname === "/admin" : pathname.startsWith(href);
+                  return (
+                    <Link
+                      key={item.id}
+                      href={href}
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center gap-2.5 rounded-r-md border-l-2 px-3 py-2 text-[13px] transition-colors ${
+                        active
+                          ? "border-[var(--accent-primary)] bg-white/10 font-semibold text-white"
+                          : "border-transparent font-medium text-zinc-400 hover:bg-white/5 hover:text-white"
+                      }`}
+                    >
+                      <item.icon className={`h-4 w-4 shrink-0 ${active ? "text-white" : "text-zinc-500"}`} />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
@@ -240,15 +257,15 @@ export function AdminShell({
           <Link
             href="/"
             target="_blank"
-            className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-xs font-semibold text-stone-300 hover:bg-white/10 hover:text-white"
+            className="flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:bg-white/5 hover:text-white"
           >
             <span>Abrir Vitrine</span>
-            <ExternalLink className="h-3.5 w-3.5" />
+            <ExternalLink className="h-3.5 w-3.5 text-zinc-500" />
           </Link>
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 p-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-md bg-white/5 p-2.5">
             <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-white">{session.name}</p>
-              <p className="text-[10px] uppercase tracking-wider text-amber-300">
+              <p className="truncate text-xs font-semibold text-white">{session.name}</p>
+              <p className="text-[11px] font-medium text-zinc-400">
                 {ROLE_LABELS[session.role]}
               </p>
             </div>
@@ -257,7 +274,7 @@ export function AdminShell({
                 type="button"
                 onClick={() => setSwitchPinOpen(true)}
                 title="Trocar operador (PIN)"
-                className="rounded-lg p-1.5 text-stone-300 hover:bg-white/10 hover:text-white"
+                className="rounded-md p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
               </button>
@@ -265,7 +282,7 @@ export function AdminShell({
                 type="button"
                 onClick={handleLogout}
                 title="Sair"
-                className="rounded-lg p-1.5 text-stone-300 hover:bg-red-500/20 hover:text-red-300"
+                className="rounded-md p-1.5 text-zinc-400 hover:bg-red-500/20 hover:text-red-300"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
@@ -276,7 +293,7 @@ export function AdminShell({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-[var(--border-warm)] bg-[var(--bg-surface)]/95 px-4 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-[var(--border-warm)] bg-[var(--bg-surface)] px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -289,7 +306,7 @@ export function AdminShell({
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="btn-secondary hidden h-9 gap-2 px-3 text-xs text-[var(--text-muted)] sm:inline-flex"
+              className="btn-secondary hidden h-8 gap-2 px-3 text-xs text-[var(--text-muted)] sm:inline-flex"
             >
               <Search className="h-3.5 w-3.5" />
               Navegação rápida...
@@ -299,7 +316,7 @@ export function AdminShell({
 
           <div className="flex items-center gap-2">
             <span
-              className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold sm:inline-flex ${
+              className={`hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold sm:inline-flex ${
                 liveConnected
                   ? "bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
                   : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
@@ -318,10 +335,10 @@ export function AdminShell({
                 type="button"
                 disabled={togglingDelivery}
                 onClick={toggleDelivery}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors ${
                   deliveryOpen
-                    ? "border-[var(--accent-success)]/40 bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
-                    : "border-[var(--accent-danger)]/40 bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]"
+                    ? "border-[var(--accent-success)]/35 bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
+                    : "border-[var(--accent-danger)]/35 bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]"
                 }`}
               >
                 <Power className="h-3.5 w-3.5" />
@@ -333,7 +350,7 @@ export function AdminShell({
               type="button"
               onClick={() => setSoundEnabled((s) => !s)}
               title={soundEnabled ? "Silenciar alertas" : "Ativar som de novos pedidos"}
-              className="btn-secondary h-9 w-9 p-0"
+              className="btn-secondary h-8 w-8 p-0"
             >
               {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-[var(--text-muted)]" />}
             </button>

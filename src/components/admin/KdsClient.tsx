@@ -81,23 +81,23 @@ export function KdsClient({ initialOrders }: { initialOrders: OrderDto[] }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display flex items-center gap-2 text-3xl font-bold">
-            <ChefHat className="h-7 w-7 text-[var(--accent-primary)]" />
-            KDS — Tela de Cozinha &amp; Forno
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+            <ChefHat className="h-6 w-6 text-[var(--accent-primary)]" />
+            KDS — Cozinha &amp; Forno
           </h1>
-          <p className="text-sm text-[var(--text-secondary)]">
+          <p className="text-xs text-[var(--text-secondary)]">
             Acompanhamento ao vivo por praça de preparo com cronômetro SLA.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-1">
+        <div className="flex flex-wrap gap-1 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-0.5">
           {STATIONS.map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStation(st)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                station === st ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm" : "text-[var(--text-secondary)]"
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                station === st ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
               {st === "ALL" ? "Todas" : PREP_STATION_LABELS[st] ?? st}
@@ -117,62 +117,58 @@ export function KdsClient({ initialOrders }: { initialOrders: OrderDto[] }) {
           {activeTickets.map((t) => {
             const elapsed = minutesSince(t.createdAt);
             const urgency = getKdsUrgencyLevel(t.createdAt);
-            const borderCls =
+            const headerCls =
               urgency === "urgent"
-                ? "border-[var(--accent-danger)] ring-2 ring-[var(--accent-danger)]/25"
+                ? "bg-red-600 text-white"
                 : urgency === "warning"
-                  ? "border-[var(--accent-warning)]"
-                  : "border-[var(--border-warm)]";
+                  ? "bg-amber-500 text-white"
+                  : "bg-[var(--bg-elevated)] text-[var(--text-primary)] border-b border-[var(--border-warm)]";
+            const subTextCls =
+              urgency === "urgent" || urgency === "warning"
+                ? "text-white/90"
+                : "text-[var(--text-secondary)]";
 
             return (
-              <article key={t.id} className={`surface-card flex flex-col justify-between gap-4 border-2 p-4 ${borderCls}`}>
+              <article key={t.id} className="surface-card flex flex-col justify-between overflow-hidden">
                 <div>
-                  <header className="flex items-center justify-between border-b border-[var(--border-warm)] pb-2.5">
+                  <header className={`flex items-center justify-between px-4 py-3 ${headerCls}`}>
                     <div>
-                      <p className="font-mono-num text-base font-bold">{t.code}</p>
-                      <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                      <p className="font-mono-num text-base font-bold leading-tight">{t.code}</p>
+                      <p className={`text-xs font-medium ${subTextCls}`}>
                         {t.tableName ? t.tableName : channelLabel(t.channel)} · {t.customerName}
                       </p>
                     </div>
-                    <span
-                      className={`badge font-mono-num ${
-                        urgency === "urgent"
-                          ? "bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]"
-                          : urgency === "warning"
-                            ? "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]"
-                            : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
-                      }`}
-                    >
+                    <span className="font-mono-num inline-flex items-center gap-1 rounded bg-black/15 px-2 py-0.5 text-xs font-bold">
                       <Clock className="h-3 w-3" /> {elapsed}m
                     </span>
                   </header>
 
-                  <ul className="mt-3 space-y-2">
+                  <ul className="divide-y divide-[var(--border-warm)] px-4">
                     {t.visibleItems.map((it) => (
-                      <li key={it.id} className="flex items-start justify-between gap-2 rounded-xl bg-[var(--bg-elevated)] p-2.5 text-xs">
+                      <li key={it.id} className="flex items-start justify-between gap-2 py-3 text-xs">
                         <div>
-                          <p className="font-bold">
+                          <p className="text-[13px] font-semibold text-[var(--text-primary)]">
                             {it.qty}× {it.productName}
                           </p>
-                          <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                          <p className="text-[11px] font-medium text-[var(--text-muted)]">
                             {PREP_STATION_LABELS[it.prepStation] ?? it.prepStation}
                           </p>
                           {it.modifiers.length > 0 && (
-                            <p className="text-[11px] text-[var(--text-secondary)]">
+                            <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                               + {it.modifiers.map((m) => m.optionName).join(", ")}
                             </p>
                           )}
-                          {it.notes && <p className="font-bold text-[var(--accent-primary)]">OBS: {it.notes}</p>}
+                          {it.notes && <p className="mt-0.5 font-semibold text-[var(--accent-primary)]">OBS: {it.notes}</p>}
                         </div>
                         <button
                           type="button"
                           disabled={busyId === it.id}
                           onClick={() => advanceItem(t.id, it.id, it.itemStatus)}
-                          className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase ${
+                          className={`shrink-0 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
                             it.itemStatus === "PENDENTE"
-                              ? "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]"
+                              ? "border border-[var(--border-warm)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                               : it.itemStatus === "PREPARANDO"
-                                ? "bg-[var(--accent-primary)] text-white"
+                                ? "bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-primary-dark)]"
                                 : "bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
                           }`}
                         >
@@ -183,15 +179,17 @@ export function KdsClient({ initialOrders }: { initialOrders: OrderDto[] }) {
                   </ul>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={busyId === t.id}
-                  onClick={() => finishTicket(t.id)}
-                  className="btn-primary h-10 w-full text-xs"
-                >
-                  <CheckCheck className="h-4 w-4" />
-                  Finalizar Pedido Inteiro
-                </button>
+                <div className="border-t border-[var(--border-warm)] p-3">
+                  <button
+                    type="button"
+                    disabled={busyId === t.id}
+                    onClick={() => finishTicket(t.id)}
+                    className="btn-primary h-9 w-full text-xs"
+                  >
+                    <CheckCheck className="h-4 w-4" />
+                    Finalizar Pedido Inteiro
+                  </button>
+                </div>
               </article>
             );
           })}

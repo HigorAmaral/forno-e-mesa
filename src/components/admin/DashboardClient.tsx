@@ -78,20 +78,20 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
   const peakHourVal = Math.max(1, ...salesByHour);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold">Visão Geral</h1>
-          <p className="text-sm text-[var(--text-secondary)]">
-            Desempenho comercial em tempo real · {storeSettings.storeName}
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Visão Geral</h1>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Operação em tempo real · {storeSettings.storeName}
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/admin/pedidos" className="btn-primary px-4 py-2 text-xs">
+          <Link href="/admin/pedidos" className="btn-primary h-9 px-3.5 text-xs">
             <ClipboardList className="h-4 w-4" />
             Gestor de Pedidos ({metrics.awaitingConfirmCount} {metrics.awaitingConfirmCount === 1 ? "novo" : "novos"})
           </Link>
-          <Link href="/admin/pdv" className="btn-secondary px-4 py-2 text-xs">
+          <Link href="/admin/pdv" className="btn-secondary h-9 px-3.5 text-xs">
             Abrir PDV
           </Link>
         </div>
@@ -103,86 +103,86 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
           {metrics.awaitingConfirmCount > 0 && (
             <Link
               href="/admin/pedidos"
-              className="flex items-center justify-between rounded-2xl border border-[var(--accent-primary)]/40 bg-[var(--accent-primary-soft)] p-4 text-sm font-bold text-[var(--accent-primary)]"
+              className="flex items-center justify-between rounded-lg border border-[var(--border-warm)] border-l-4 border-l-[var(--accent-primary)] bg-[var(--bg-surface)] px-4 py-3 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
             >
               <span className="flex items-center gap-2.5">
-                <BellRing className="h-5 w-5" />
-                {metrics.awaitingConfirmCount} {metrics.awaitingConfirmCount === 1 ? "pedido aguardando" : "pedidos aguardando"} confirmação!
+                <BellRing className="h-4 w-4 text-[var(--accent-primary)]" />
+                {metrics.awaitingConfirmCount} {metrics.awaitingConfirmCount === 1 ? "pedido aguardando" : "pedidos aguardando"} confirmação
               </span>
-              <span className="text-xs underline">Aceitar agora</span>
+              <span className="font-semibold text-[var(--accent-primary)]">Aceitar agora</span>
             </Link>
           )}
           {waiterTables.length > 0 && (
             <Link
               href="/admin/mesas"
-              className="flex items-center justify-between rounded-2xl border border-[var(--accent-warning)]/40 bg-[var(--accent-warning-soft)] p-4 text-sm font-bold text-[var(--accent-warning)]"
+              className="flex items-center justify-between rounded-lg border border-[var(--border-warm)] border-l-4 border-l-[var(--accent-warning)] bg-[var(--bg-surface)] px-4 py-3 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
             >
               <span className="flex items-center gap-2.5">
-                <UtensilsCrossed className="h-5 w-5" />
+                <UtensilsCrossed className="h-4 w-4 text-[var(--accent-warning)]" />
                 {waiterTables.map((t) => t.name).join(", ")} solicitando atendimento
               </span>
-              <span className="text-xs underline">Ver mesas</span>
+              <span className="font-semibold text-[var(--accent-warning)]">Ver mesas</span>
             </Link>
           )}
         </div>
       )}
 
       {/* KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="surface-card space-y-1 p-5">
-          <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            <DollarSign className="h-3.5 w-3.5 text-[var(--accent-success)]" />
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="surface-card space-y-1 p-4">
+          <p className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
             Receita Paga
+            <DollarSign className="h-3.5 w-3.5 text-[var(--text-muted)]" />
           </p>
-          <p className="font-mono-num text-2xl font-bold">{formatBRL(metrics.revenueToday)}</p>
-          <p className="text-xs text-[var(--text-secondary)]">
+          <p className="font-mono-num text-2xl font-bold tracking-tight">{formatBRL(metrics.revenueToday)}</p>
+          <p className="text-xs text-[var(--text-muted)]">
             {metrics.paidCount} {metrics.paidCount === 1 ? "venda" : "vendas"} · Ticket {formatBRL(metrics.avgTicket)}
           </p>
         </div>
 
-        <div className="surface-card space-y-1 p-5">
-          <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            <Target className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+        <div className="surface-card space-y-1 p-4">
+          <p className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
             Meta Diária ({goalPct}%)
+            <Target className="h-3.5 w-3.5 text-[var(--text-muted)]" />
           </p>
-          <p className="font-mono-num text-2xl font-bold">{formatBRL(storeSettings.dailyGoal)}</p>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+          <p className="font-mono-num text-2xl font-bold tracking-tight">{formatBRL(storeSettings.dailyGoal)}</p>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
             <div className="h-full rounded-full bg-[var(--accent-primary)]" style={{ width: `${goalPct}%` }} />
           </div>
         </div>
 
-        <div className="surface-card space-y-1 p-5">
-          <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            <ShoppingBag className="h-3.5 w-3.5 text-[var(--brand-gold)]" />
+        <div className="surface-card space-y-1 p-4">
+          <p className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
             Operação ao Vivo
+            <ShoppingBag className="h-3.5 w-3.5 text-[var(--text-muted)]" />
           </p>
-          <p className="font-mono-num text-2xl font-bold">
+          <p className="font-mono-num text-2xl font-bold tracking-tight">
             {metrics.activeOrdersCount} {metrics.activeOrdersCount === 1 ? "pedido" : "pedidos"}
           </p>
-          <p className="text-xs text-[var(--text-secondary)]">
+          <p className="text-xs text-[var(--text-muted)]">
             {metrics.activeDeliveriesCount} delivery · {metrics.kdsPendingCount} {metrics.kdsPendingCount === 1 ? "item" : "itens"} no KDS
           </p>
         </div>
 
-        <div className="surface-card space-y-1 p-5">
-          <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            <Star className="h-3.5 w-3.5 text-amber-500" />
+        <div className="surface-card space-y-1 p-4">
+          <p className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
             Salão &amp; Reputação
+            <Star className="h-3.5 w-3.5 text-[var(--text-muted)]" />
           </p>
-          <p className="font-mono-num text-2xl font-bold">
+          <p className="font-mono-num text-2xl font-bold tracking-tight">
             {metrics.occupiedTables}/{metrics.totalTables} mesas
           </p>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Nota {metrics.averageRating.toFixed(1)} ({metrics.reviewsCount} {metrics.reviewsCount === 1 ? "avaliação" : "avaliações"})
+          <p className="text-xs text-[var(--text-muted)]">
+            Nota {metrics.averageRating.toFixed(1).replace(".", ",")} ({metrics.reviewsCount} {metrics.reviewsCount === 1 ? "avaliação" : "avaliações"})
           </p>
         </div>
       </div>
 
       {/* Charts Row */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-3.5 lg:grid-cols-3">
         <section className="surface-card p-5 lg:col-span-2">
-          <h2 className="font-display text-lg font-bold">Vendas por Hora</h2>
-          <p className="text-xs text-[var(--text-muted)]">Distribuição de pedidos pagos</p>
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">Vendas por Hora</h2>
+          <p className="text-xs text-[var(--text-muted)]">Distribuição de pedidos pagos (horário de Brasília)</p>
           <div className="mt-5 flex h-44 items-end gap-1.5">
             {salesByHour.slice(7, 23).map((val, idx) => {
               const hour = idx + 7;
@@ -191,7 +191,7 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
                 <div key={hour} className="flex h-full flex-1 flex-col items-center gap-1.5" title={`${hour}h: ${formatBRL(val)}`}>
                   <div className="relative flex w-full flex-1 items-end">
                     <div
-                      className={`w-full rounded-t-md transition-all ${
+                      className={`w-full rounded-t transition-all ${
                         val > 0 ? "bg-[var(--accent-primary)]" : "bg-[var(--bg-elevated)]"
                       }`}
                       style={{ height: `${val > 0 ? pct : 6}%` }}
@@ -205,26 +205,26 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
         </section>
 
         <section className="surface-card space-y-4 p-5">
-          <h2 className="font-display text-lg font-bold">Mix de Canais &amp; Pagamento</h2>
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">Mix de Canais &amp; Pagamento</h2>
           <div className="space-y-2 text-xs">
-            <p className="font-bold uppercase tracking-wider text-[var(--text-muted)]">Por Canal</p>
+            <p className="font-semibold text-[var(--text-muted)]">Por Canal</p>
             {channelBreakdown.length === 0 ? (
               <p className="text-[var(--text-muted)]">Sem vendas pagas ainda.</p>
             ) : (
               channelBreakdown.map((c) => (
                 <div key={c.channel} className="flex justify-between">
                   <span>{channelLabel(c.channel)} ({c.count})</span>
-                  <span className="font-mono-num font-bold">{formatBRL(c.total)}</span>
+                  <span className="font-mono-num font-semibold">{formatBRL(c.total)}</span>
                 </div>
               ))
             )}
           </div>
           <div className="space-y-2 border-t border-[var(--border-warm)] pt-3 text-xs">
-            <p className="font-bold uppercase tracking-wider text-[var(--text-muted)]">Por Pagamento</p>
+            <p className="font-semibold text-[var(--text-muted)]">Por Pagamento</p>
             {paymentBreakdown.map((p) => (
               <div key={p.method} className="flex justify-between">
                 <span>{paymentMethodLabel(p.method)} ({p.count})</span>
-                <span className="font-mono-num font-bold">{formatBRL(p.total)}</span>
+                <span className="font-mono-num font-semibold">{formatBRL(p.total)}</span>
               </div>
             ))}
           </div>
@@ -232,20 +232,20 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
       </div>
 
       {/* Bottom grid */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-3.5 lg:grid-cols-3">
         {/* Top 5 */}
         <section className="surface-card space-y-3 p-5">
-          <h2 className="font-display text-lg font-bold">Mais Vendidos</h2>
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">Mais Vendidos</h2>
           {topProducts.length === 0 ? (
             <p className="text-xs text-[var(--text-muted)]">Aguardando primeiras vendas.</p>
           ) : (
             <div className="space-y-2.5">
               {topProducts.map((p, idx) => (
                 <div key={p.name} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate font-semibold">
+                  <span className="truncate font-medium">
                     {idx + 1}. {p.name} <span className="text-[var(--text-muted)]">({p.qty})</span>
                   </span>
-                  <span className="font-mono-num font-bold text-[var(--accent-primary)]">
+                  <span className="font-mono-num font-semibold text-[var(--text-primary)]">
                     {formatBRL(p.revenue)}
                   </span>
                 </div>
@@ -257,26 +257,26 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
         {/* Low Stock */}
         <section className="surface-card space-y-3 p-5">
           <div className="flex items-center justify-between">
-            <h2 className="font-display flex items-center gap-2 text-lg font-bold">
+            <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
               <AlertTriangle className="h-4 w-4 text-[var(--accent-warning)]" />
               Alertas de Estoque
             </h2>
-            <Link href="/admin/estoque" className="text-xs font-bold text-[var(--accent-primary)]">
+            <Link href="/admin/estoque" className="text-xs font-semibold text-[var(--accent-primary)] hover:underline">
               Repor
             </Link>
           </div>
           {lowIngredients.length === 0 && lowProducts.length === 0 ? (
-            <p className="text-xs text-[var(--accent-success)] font-semibold">Estoque saudável.</p>
+            <p className="text-xs font-semibold text-[var(--accent-success)]">Estoque saudável.</p>
           ) : (
             <div className="space-y-2 text-xs">
               {lowIngredients.map((i) => (
-                <div key={i.id} className="flex justify-between rounded-lg bg-[var(--accent-warning-soft)] px-3 py-2 text-[var(--accent-warning)]">
+                <div key={i.id} className="flex justify-between rounded-md border border-[var(--accent-warning)]/25 bg-[var(--accent-warning-soft)] px-3 py-2 text-[var(--accent-warning)]">
                   <span className="font-semibold">{i.name}</span>
                   <span className="font-mono-num font-bold">{i.currentQty}/{i.minQty} {i.unit}</span>
                 </div>
               ))}
               {lowProducts.map((p) => (
-                <div key={p.id} className="flex justify-between rounded-lg bg-[var(--accent-warning-soft)] px-3 py-2 text-[var(--accent-warning)]">
+                <div key={p.id} className="flex justify-between rounded-md border border-[var(--accent-warning)]/25 bg-[var(--accent-warning-soft)] px-3 py-2 text-[var(--accent-warning)]">
                   <span className="font-semibold">{p.name}</span>
                   <span className="font-mono-num font-bold">{p.stockQty}/{p.minStockQty} {p.unit}</span>
                 </div>
@@ -287,7 +287,7 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
 
         {/* Shift Notes */}
         <section className="surface-card space-y-3 p-5">
-          <h2 className="font-display text-lg font-bold">Mural do Turno</h2>
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">Mural do Turno</h2>
           <form onSubmit={addNote} className="flex gap-2">
             <input
               value={noteContent}
@@ -301,7 +301,7 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
           </form>
           <div className="space-y-2 text-xs">
             {shiftNotes.map((n) => (
-              <div key={n.id} className="flex items-start justify-between gap-2 rounded-xl border border-[var(--border-warm)] p-2.5">
+              <div key={n.id} className="flex items-start justify-between gap-2 rounded-lg border border-[var(--border-warm)] p-2.5">
                 <label className="flex cursor-pointer items-start gap-2">
                   <input
                     type="checkbox"
@@ -313,7 +313,7 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
                     <strong>{n.author}:</strong> {n.content}
                   </span>
                 </label>
-                <button type="button" onClick={() => deleteNote(n.id)} className="text-[var(--text-muted)] hover:text-[var(--accent-danger)]">
+                <button type="button" onClick={() => deleteNote(n.id)} className="text-[var(--text-muted)] hover:text-[var(--accent-danger)]" aria-label="Excluir recado">
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -327,21 +327,21 @@ export function DashboardClient({ initialData }: { initialData: DashboardSnapsho
       {awaitingOrders.length > 0 && (
         <section className="surface-card space-y-3 p-5">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold">Pedidos Aguardando Aceite</h2>
-            <Link href="/admin/pedidos" className="text-xs font-bold text-[var(--accent-primary)]">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">Pedidos Aguardando Aceite</h2>
+            <Link href="/admin/pedidos" className="text-xs font-semibold text-[var(--accent-primary)] hover:underline">
               Gerenciar todos →
             </Link>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             {awaitingOrders.map((o) => (
-              <div key={o.id} className="flex items-center justify-between rounded-xl border border-[var(--accent-primary)]/30 bg-[var(--accent-primary-soft)]/50 p-3.5 text-xs">
+              <div key={o.id} className="flex items-center justify-between rounded-lg border border-[var(--border-warm)] border-l-4 border-l-[var(--accent-primary)] bg-[var(--bg-surface)] p-3.5 text-xs">
                 <div>
-                  <p className="font-mono-num font-bold">{o.code} · {o.customerName}</p>
+                  <p className="font-mono-num font-semibold text-[var(--text-primary)]">{o.code} · {o.customerName}</p>
                   <p className="text-[var(--text-secondary)]">
-                    {channelLabel(o.channel)} · {o.items.length} item(ns)
+                    {channelLabel(o.channel)} · {o.items.length} {o.items.length === 1 ? "item" : "itens"}
                   </p>
                 </div>
-                <span className="font-mono-num text-sm font-bold text-[var(--accent-primary)]">
+                <span className="font-mono-num text-sm font-bold text-[var(--text-primary)]">
                   {formatBRL(o.total)}
                 </span>
               </div>

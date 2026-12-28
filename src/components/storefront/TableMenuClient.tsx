@@ -125,8 +125,8 @@ export function TableMenuClient({
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-28">
-      <header className="sticky top-0 z-20 border-b border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-3">
+      <header className="sticky top-0 z-20 border-b border-[var(--border-warm)] bg-[var(--bg-surface)]">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-2 px-4">
           <BrandLogo storeName={storeName} subtitle={`${table.name} · ${table.area}`} compact />
           <div className="flex items-center gap-1.5">
             <button
@@ -155,7 +155,7 @@ export function TableMenuClient({
       <main className="mx-auto max-w-3xl space-y-5 px-4 py-5">
         {feedback && (
           <div
-            className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold ${
+            className={`flex items-center gap-2 rounded-lg border px-4 py-3 text-xs font-semibold ${
               feedback.ok
                 ? "border-[var(--accent-success)]/40 bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
                 : "border-[var(--accent-danger)]/40 bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]"
@@ -170,11 +170,11 @@ export function TableMenuClient({
         {openOrder && (
           <section className="surface-card space-y-2 p-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-bold">
+              <div className="flex items-center gap-2 text-sm font-semibold">
                 <UtensilsCrossed className="h-4 w-4 text-[var(--accent-primary)]" />
                 Sua Comanda ({openOrder.code})
               </div>
-              <span className="font-mono-num text-sm font-bold text-[var(--accent-primary)]">
+              <span className="font-mono-num text-sm font-bold text-[var(--text-primary)]">
                 {formatBRL(openOrder.total)}
               </span>
             </div>
@@ -191,15 +191,15 @@ export function TableMenuClient({
           </section>
         )}
 
-        {/* Category filter */}
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+        {/* Underlined Category tabs */}
+        <div className="flex gap-5 overflow-x-auto border-b border-[var(--border-warm)] no-scrollbar">
           <button
             type="button"
             onClick={() => setActiveCat("ALL")}
-            className={`shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold ${
+            className={`shrink-0 border-b-2 pb-2.5 text-[13px] transition-colors ${
               activeCat === "ALL"
-                ? "bg-[var(--accent-primary)] text-white"
-                : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-warm)]"
+                ? "border-[var(--accent-primary)] font-semibold text-[var(--accent-primary)]"
+                : "border-transparent font-medium text-[var(--text-secondary)]"
             }`}
           >
             Todo o Cardápio
@@ -209,10 +209,10 @@ export function TableMenuClient({
               key={c.id}
               type="button"
               onClick={() => setActiveCat(c.id)}
-              className={`shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold ${
+              className={`shrink-0 border-b-2 pb-2.5 text-[13px] transition-colors ${
                 activeCat === c.id
-                  ? "bg-[var(--accent-primary)] text-white"
-                  : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-warm)]"
+                  ? "border-[var(--accent-primary)] font-semibold text-[var(--accent-primary)]"
+                  : "border-transparent font-medium text-[var(--text-secondary)]"
               }`}
             >
               {c.name}
@@ -223,40 +223,40 @@ export function TableMenuClient({
         {/* Products */}
         {shownCats.map((cat) => (
           <section key={cat.id} className="space-y-3">
-            <h2 className="font-display text-xl font-bold">{cat.name}</h2>
+            <h2 className="text-lg font-bold tracking-tight">{cat.name}</h2>
             <div className="space-y-2.5">
               {(cat.products ?? []).map((p) => (
                 <article
                   key={p.id}
                   onClick={() => setCustomizing(p)}
-                  className="surface-card-interactive flex cursor-pointer gap-3 p-3"
+                  className="surface-card-interactive group flex cursor-pointer gap-3.5 p-3.5"
                 >
-                  <ProductPhoto src={p.imageUrl} alt={p.name} sector={cat.sector} className="h-20 w-24" />
                   <div className="flex min-w-0 flex-1 flex-col justify-between">
                     <div>
-                      <h3 className="text-sm font-bold">{p.name}</h3>
-                      <p className="line-clamp-1 text-xs text-[var(--text-secondary)]">{p.description}</p>
+                      <h3 className="text-[15px] font-semibold leading-snug">{p.name}</h3>
+                      <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-[var(--text-secondary)]">{p.description}</p>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono-num text-sm font-bold text-[var(--accent-primary)]">
-                        {formatBRL(p.price)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if ((p.modifierGroups?.length ?? 0) > 0) {
-                            setCustomizing(p);
-                          } else {
-                            setCart((prev) => [...prev, { product: p, qty: 1, notes: "", modifiers: [] }]);
-                          }
-                        }}
-                        className="btn-primary h-8 w-8 rounded-full p-0"
-                        aria-label={`Adicionar ${p.name}`}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                    </div>
+                    <span className="font-mono-num mt-2 text-[15px] font-bold text-[var(--text-primary)]">
+                      {formatBRL(p.price)}
+                    </span>
+                  </div>
+                  <div className="relative h-24 w-24 shrink-0 sm:w-28">
+                    <ProductPhoto src={p.imageUrl} alt={p.name} sector={cat.sector} className="h-full w-full" />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if ((p.modifierGroups?.length ?? 0) > 0) {
+                          setCustomizing(p);
+                        } else {
+                          setCart((prev) => [...prev, { product: p, qty: 1, notes: "", modifiers: [] }]);
+                        }
+                      }}
+                      className="absolute bottom-1.5 right-1.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-sm transition-colors hover:bg-[var(--accent-primary)] hover:text-white"
+                      aria-label={`Adicionar ${p.name}`}
+                    >
+                      <Plus className="h-4 w-4" strokeWidth={2.5} />
+                    </button>
                   </div>
                 </article>
               ))}
@@ -267,11 +267,13 @@ export function TableMenuClient({
 
       {/* Sticky send bar */}
       {cart.length > 0 && (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 shadow-2xl">
+        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)] p-3.5 shadow-lg">
           <div className="mx-auto flex max-w-3xl items-center gap-3">
             <div className="flex-1">
-              <p className="text-xs text-[var(--text-secondary)]">{cart.length} item(ns) no pedido</p>
-              <p className="font-mono-num text-base font-bold text-[var(--accent-primary)]">
+              <p className="text-xs text-[var(--text-secondary)]">
+                {cart.length} {cart.length === 1 ? "item" : "itens"} no pedido
+              </p>
+              <p className="font-mono-num text-base font-bold text-[var(--text-primary)]">
                 {formatBRL(cartTotal)}
               </p>
             </div>

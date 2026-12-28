@@ -160,9 +160,9 @@ export function OrderTrackerClient({
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-14">
-      <header className="sticky top-0 z-20 border-b border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4">
-          <Link href="/" className="inline-flex items-center gap-2 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+      <header className="sticky top-0 z-20 border-b border-[var(--border-warm)] bg-[var(--bg-surface)]">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
+          <Link href="/" className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
             <ArrowLeft className="h-4 w-4" />
             Voltar ao Cardápio
           </Link>
@@ -171,15 +171,15 @@ export function OrderTrackerClient({
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
+      <main className="mx-auto max-w-3xl space-y-4 px-4 py-6">
         {/* Status Hero */}
         <section className="surface-card space-y-4 p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Pedido {order.code} · {isPickup ? "Retirada" : "Delivery"}
+              <p className="font-mono-num text-xs font-semibold text-[var(--text-muted)]">
+                Pedido {order.code} · {isPickup ? "Retirada" : "Entrega"}
               </p>
-              <h1 className="font-display mt-1 text-2xl font-bold sm:text-3xl">
+              <h1 className="mt-0.5 text-xl font-bold tracking-tight sm:text-2xl">
                 {DELIVERY_STATUS_LABELS[current]}
               </h1>
               {order.cancelReason && (
@@ -208,21 +208,21 @@ export function OrderTrackerClient({
             <div className="grid gap-2 pt-2 sm:grid-cols-6">
               {flow.map((stepStatus, idx) => {
                 const Icon = STEP_ICONS[stepStatus];
-                const done = idx <= currentIdx;
+                const done = idx < currentIdx;
                 const active = idx === currentIdx;
                 return (
                   <div
                     key={stepStatus}
-                    className={`flex items-center gap-2 rounded-xl border p-2.5 sm:flex-col sm:text-center ${
+                    className={`flex items-center gap-2 rounded-lg border border-l-4 p-2.5 sm:flex-col sm:border-l sm:border-t-[3px] sm:text-center ${
                       active
-                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                        ? "border-[var(--border-warm)] border-l-[var(--accent-primary)] bg-[var(--bg-surface)] text-[var(--accent-primary)] sm:border-l-[var(--border-warm)] sm:border-t-[var(--accent-primary)]"
                         : done
-                          ? "border-[var(--accent-success)]/40 bg-[var(--accent-success-soft)] text-[var(--accent-success)]"
-                          : "border-[var(--border-warm)] bg-[var(--bg-elevated)]/60 text-[var(--text-muted)]"
+                          ? "border-[var(--border-warm)] border-l-[var(--accent-success)] bg-[var(--bg-surface)] text-[var(--accent-success)] sm:border-l-[var(--border-warm)] sm:border-t-[var(--accent-success)]"
+                          : "border-[var(--border-warm)] border-l-[var(--border-strong)] bg-[var(--bg-elevated)]/40 text-[var(--text-muted)] sm:border-l-[var(--border-warm)] sm:border-t-[var(--border-strong)]"
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    <span className="text-[11px] font-bold leading-tight">
+                    <span className="text-[11px] font-semibold leading-tight">
                       {DELIVERY_STATUS_LABELS[stepStatus]}
                     </span>
                   </div>
@@ -249,13 +249,13 @@ export function OrderTrackerClient({
           order.paymentStatus !== "PAGO" &&
           current !== "CANCELADO" &&
           order.pixPayload && (
-            <section className="surface-card space-y-4 border-[var(--accent-primary)]/40 p-5 sm:p-6">
+            <section className="surface-card space-y-4 border-l-4 border-l-[var(--accent-primary)] p-5 sm:p-6">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
                   <QrCode className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="font-display text-lg font-bold">Pague com PIX Instantâneo</h2>
+                  <h2 className="text-base font-bold">Pague com PIX Instantâneo</h2>
                   <p className="text-xs text-[var(--text-secondary)]">
                     Valor exato: <strong className="font-mono-num">{formatBRL(order.total)}</strong> · Confirmação rápida
                   </p>
@@ -264,7 +264,7 @@ export function OrderTrackerClient({
 
               <div className="flex flex-col items-center gap-4 sm:flex-row">
                 {pixQrDataUrl && (
-                  <div className="rounded-2xl border border-[var(--border-warm)] bg-white p-3">
+                  <div className="rounded-lg border border-[var(--border-warm)] bg-white p-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={pixQrDataUrl}
@@ -277,7 +277,7 @@ export function OrderTrackerClient({
                   <p className="text-xs text-[var(--text-secondary)]">
                     Escaneie o QR Code no aplicativo do seu banco ou copie o código PIX Copia e Cola abaixo:
                   </p>
-                  <div className="font-mono-num break-all rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-2.5 text-[10px] text-[var(--text-secondary)]">
+                  <div className="font-mono break-all rounded-lg border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-2.5 text-[11px] text-[var(--text-secondary)]">
                     {order.pixPayload}
                   </div>
                   <button

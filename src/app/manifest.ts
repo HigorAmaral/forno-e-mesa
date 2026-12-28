@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Padaria artesanal, cafeteria e bistrô. Peça delivery, reserve sua mesa ou acompanhe seu pedido em tempo real.",
     start_url: "/",
     display: "standalone",
-    background_color: "#FAF7F2",
-    theme_color: "#B8401E",
+    background_color: "#F5F5F5",
+    theme_color: "#C83226",
     lang: "pt-BR",
     shortcuts: [
       { name: "Cardápio & Delivery", short_name: "Delivery", url: "/" },

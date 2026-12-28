@@ -287,20 +287,20 @@ export function CartCheckoutDrawer({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border-warm)] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[var(--border-warm)] px-5 py-3.5">
           <div>
-            <h2 className="font-display text-lg font-bold">
+            <h2 className="text-base font-bold text-[var(--text-primary)]">
               {step === "BAG" ? "Sua Sacola" : "Finalizar Pedido"}
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              {items.length} item(ns) · {mode === "DELIVERY" ? "Entrega" : "Retirada no balcão"}
+              {items.length} {items.length === 1 ? "item" : "itens"} · {mode === "DELIVERY" ? "Entrega" : "Retirada no balcão"}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setBagOpen(false)}
             aria-label="Fechar sacola"
-            className="btn-secondary h-9 w-9 p-0"
+            className="btn-secondary h-8 w-8 p-0"
           >
             <X className="h-4 w-4" />
           </button>
@@ -310,43 +310,43 @@ export function CartCheckoutDrawer({
         <div className="flex-1 overflow-y-auto p-5">
           {items.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--bg-elevated)] text-[var(--text-muted)]">
-                <ShoppingBag className="h-7 w-7" />
+              <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+                <ShoppingBag className="h-6 w-6" />
               </div>
-              <p className="font-display text-lg font-bold">Sua sacola está vazia</p>
+              <p className="text-base font-bold">Sua sacola está vazia</p>
               <p className="max-w-xs text-xs text-[var(--text-secondary)]">
                 Escolha pães quentinhos, cafés especiais ou pratos do bistrô para começar.
               </p>
               <button
                 type="button"
                 onClick={() => setBagOpen(false)}
-                className="btn-primary mt-2 px-5 py-2.5 text-xs"
+                className="btn-primary mt-2 px-5 py-2 text-xs"
               >
                 Explorar Cardápio
               </button>
             </div>
           ) : step === "BAG" ? (
-            <div className="space-y-5">
+            <div className="space-y-4">
               {/* Mode switcher */}
-              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-1">
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-0.5">
                 <button
                   type="button"
                   onClick={() => setMode("DELIVERY")}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
+                  className={`flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-semibold transition-colors ${
                     mode === "DELIVERY"
-                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm"
+                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                       : "text-[var(--text-secondary)]"
                   }`}
                 >
                   <Truck className="h-3.5 w-3.5" />
-                  Delivery
+                  Entrega
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode("RETIRADA")}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
+                  className={`flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-semibold transition-colors ${
                     mode === "RETIRADA"
-                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm"
+                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                       : "text-[var(--text-secondary)]"
                   }`}
                 >
@@ -357,8 +357,8 @@ export function CartCheckoutDrawer({
 
               {/* Free delivery progress */}
               {mode === "DELIVERY" && storeSettings.freeDeliveryAbove > 0 && (
-                <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-3">
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">
+                <div className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-3">
+                  <p className="text-xs font-medium text-[var(--text-primary)]">
                     {remainingFree <= 0
                       ? "Parabéns! Você ganhou frete grátis."
                       : `Faltam ${formatBRL(remainingFree)} para frete grátis`}
@@ -373,7 +373,7 @@ export function CartCheckoutDrawer({
               )}
 
               {/* Cart lines */}
-              <div className="divide-y divide-[var(--border-warm)] rounded-xl border border-[var(--border-warm)]">
+              <div className="divide-y divide-[var(--border-warm)] rounded-lg border border-[var(--border-warm)]">
                 {items.map((it) => (
                   <div key={it.lineKey} className="flex gap-3 p-3">
                     <ProductPhoto

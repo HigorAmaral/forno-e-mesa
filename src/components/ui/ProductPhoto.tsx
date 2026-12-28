@@ -55,14 +55,14 @@ export function ProductPhoto({
 
   if (url && failed !== url) {
     return (
-      <div className={`relative shrink-0 overflow-hidden rounded-xl bg-[var(--bg-elevated)] ${className}`}>
+      <div className={`relative shrink-0 overflow-hidden rounded-lg bg-[var(--bg-elevated)] ${className}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={url}
           alt={alt}
           loading="lazy"
           onError={() => setFailed(url)}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
         />
       </div>
     );

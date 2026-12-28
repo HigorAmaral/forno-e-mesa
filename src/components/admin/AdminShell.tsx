@@ -35,7 +35,7 @@ const NAV_ITEMS: Array<{ id: AdminSectionId; label: string; icon: typeof LayoutD
   { id: "pedidos", label: "Gestor de Pedidos", icon: ClipboardList },
   { id: "pdv", label: "PDV Balcão", icon: ShoppingCart },
   { id: "kds", label: "KDS Cozinha", icon: ChefHat },
-  { id: "mesas", label: "Mesas & Reservas", icon: UtensilsCrossed },
+  { id: "mesas", label: "Mesas & QR Code", icon: UtensilsCrossed },
   { id: "cardapio", label: "Cardápio & Adicionais", icon: Tag },
   { id: "producao", label: "Fornadas & Bolos", icon: Croissant },
   { id: "estoque", label: "Estoque & Caixa", icon: Boxes },

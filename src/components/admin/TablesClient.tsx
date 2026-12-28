@@ -4,20 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import { BellRing, Plus, Printer, QrCode, Receipt, Users, X } from "lucide-react";
 import { formatBRL, splitBillAmount } from "@/lib/domain";
 import { ReceiptPrintModal } from "@/components/ui/ReceiptPrintModal";
-import type { DiningTableDto, OrderDto, StoreSettingsDto, TableReservationDto } from "@/lib/types";
+import type { DiningTableDto, OrderDto, StoreSettingsDto } from "@/lib/types";
 
 export function TablesClient({
   initialTables,
-  initialReservations,
   storeSettings,
 }: {
   initialTables: DiningTableDto[];
-  initialReservations: TableReservationDto[];
   storeSettings: StoreSettingsDto;
 }) {
   const [tables, setTables] = useState<DiningTableDto[]>(initialTables);
-  const [reservations, setReservations] = useState<TableReservationDto[]>(initialReservations);
-  const [tab, setTab] = useState<"TABLES" | "RESERVATIONS">("TABLES");
   const [qrModal, setQrModal] = useState<{ tableName: string; url: string; dataUrl: string } | null>(null);
   const [splitPeople, setSplitPeople] = useState(2);
   const [receiptOrder, setReceiptOrder] = useState<OrderDto | null>(null);
@@ -29,12 +25,8 @@ export function TablesClient({
   const [newTable, setNewTable] = useState({ number: String(initialTables.length + 1), name: `Mesa ${initialTables.length + 1}`, area: "SALAO", capacity: "4" });
 
   const refresh = useCallback(async () => {
-    const [tRes, rRes] = await Promise.all([
-      fetch("/api/admin/tables", { cache: "no-store" }),
-      fetch("/api/admin/reservations", { cache: "no-store" }),
-    ]);
+    const tRes = await fetch("/api/admin/tables", { cache: "no-store" });
     if (tRes.ok) setTables((await tRes.json()).tables ?? []);
-    if (rRes.ok) setReservations((await rRes.json()).reservations ?? []);
   }, []);
 
   useEffect(() => {
@@ -112,36 +104,18 @@ export function TablesClient({
     }
   }
 
-  async function updateResStatus(id: number, status: string) {
-    await fetch("/api/admin/reservations", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
-    });
-    await refresh();
-  }
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold">Mesas, QR Code &amp; Reservas</h1>
-          <p className="text-sm text-[var(--text-secondary)]">
-            Controle de salão, chamados em tempo real, divisão de conta e placas QR imprimíveis.
+          <h1 className="text-2xl font-bold tracking-tight">Mesas &amp; QR Code</h1>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Controle de salão ({tables.length} mesas), chamados em tempo real, divisão de conta e placas QR imprimíveis.
           </p>
-        </div>
-        <div className="flex gap-1 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-elevated)] p-1">
-          <button type="button" onClick={() => setTab("TABLES")} className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${tab === "TABLES" ? "bg-[var(--bg-surface)] shadow-sm" : "text-[var(--text-secondary)]"}`}>
-            Salão ({tables.length})
-          </button>
-          <button type="button" onClick={() => setTab("RESERVATIONS")} className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${tab === "RESERVATIONS" ? "bg-[var(--bg-surface)] shadow-sm" : "text-[var(--text-secondary)]"}`}>
-            Reservas ({reservations.length})
-          </button>
         </div>
       </div>
 
-      {tab === "TABLES" ? (
-        <div className="space-y-6">
+      <div className="space-y-5">
           <div className="flex items-center gap-2 text-xs">
             <span className="font-semibold text-[var(--text-secondary)]">Simular divisão por:</span>
             {[2, 3, 4, 6].map((n) => (
@@ -255,50 +229,7 @@ export function TablesClient({
             <label className="field-label w-24">Lugares<input type="number" required value={newTable.capacity} onChange={(e) => setNewTable({ ...newTable, capacity: e.target.value })} className="input-field font-mono-num py-2" /></label>
             <button type="submit" className="btn-primary h-10 px-4 text-xs"><Plus className="h-4 w-4" /> Adicionar Mesa</button>
           </form>
-        </div>
-      ) : (
-        <div className="surface-card overflow-x-auto">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Cliente</th>
-                <th>Data / Hora</th>
-                <th>Pessoas</th>
-                <th>Status</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reservations.map((r) => (
-                <tr key={r.id}>
-                  <td className="font-mono-num font-bold">{r.code}</td>
-                  <td>
-                    <p className="font-bold">{r.customerName}</p>
-                    <p className="text-[11px] text-[var(--text-muted)]">{r.customerPhone}</p>
-                  </td>
-                  <td className="font-mono-num">{r.reservedFor}</td>
-                  <td className="font-mono-num">{r.partySize}</td>
-                  <td><span className="badge bg-[var(--bg-elevated)]">{r.status}</span></td>
-                  <td>
-                    <div className="flex gap-1.5">
-                      {r.status === "PENDENTE" && (
-                        <button type="button" onClick={() => updateResStatus(r.id, "CONFIRMADA")} className="btn-primary h-7 px-2 text-[11px]">Confirmar</button>
-                      )}
-                      {r.status === "CONFIRMADA" && (
-                        <button type="button" onClick={() => updateResStatus(r.id, "SENTADA")} className="btn-secondary h-7 px-2 text-[11px]">Sentou</button>
-                      )}
-                      {r.status === "SENTADA" && (
-                        <button type="button" onClick={() => updateResStatus(r.id, "CONCLUIDA")} className="btn-secondary h-7 px-2 text-[11px]">Concluir</button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      </div>
 
       {/* Printable Table QR Modal */}
       {qrModal && (

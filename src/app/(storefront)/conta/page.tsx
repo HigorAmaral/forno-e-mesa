@@ -22,7 +22,6 @@ export default async function CustomerAccountPage() {
       products={allProducts}
       initialCustomer={portal?.customer ?? null}
       initialOrders={portal?.orders ?? []}
-      initialReservations={portal?.reservations ?? []}
       initialCakes={portal?.cakes ?? []}
     />
   );

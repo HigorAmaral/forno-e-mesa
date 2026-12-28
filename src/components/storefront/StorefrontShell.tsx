@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CakeSlice,
-  CalendarDays,
   Clock,
   Lock,
   MapPin,
@@ -33,7 +32,6 @@ export function StorefrontShell({
 
   const navItems = [
     { href: "/", label: "Cardápio", icon: UtensilsCrossed },
-    { href: "/reservas", label: "Reservas", icon: CalendarDays },
     { href: "/encomendas", label: "Encomendas", icon: CakeSlice },
     { href: "/conta", label: "Minha Conta", icon: User },
   ];
@@ -170,7 +168,7 @@ export function StorefrontShell({
         aria-label="Menu mobile"
         className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)] md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4 gap-1 px-2 pt-1.5">
+        <div className="mx-auto grid max-w-md grid-cols-3 gap-1 px-2 pt-1.5">
           {navItems.map((item) => {
             const active = pathname === item.href;
             return (
